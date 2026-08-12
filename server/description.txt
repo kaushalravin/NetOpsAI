@@ -1,1 +1,3971 @@
-this is just a placeholder for git to have these folders in the remote
+============================================================
+PROJECT BACKEND SPECIFICATION
+============================================================
+
+PROJECT NAME
+NetSage
+
+PROJECT DESCRIPTION
+-------------------
+NetSage is an intelligent network monitoring, intrusion detection,
+and agentic troubleshooting system.
+
+The backend is responsible for:
+
+1. Discovering available network interfaces.
+2. Starting and stopping live network monitoring.
+3. Capturing network packets using Scapy.
+4. Grouping packets into bidirectional network flows.
+5. Extracting the features required by the future ML intrusion
+   detection model.
+6. Storing the extracted flow features in MongoDB.
+7. Providing REST APIs for the React frontend.
+8. Providing aggregated network statistics for the dashboard.
+
+IMPORTANT:
+The current implementation phase ONLY covers the network monitoring
+and data acquisition layer.
+
+The following are FUTURE phases and MUST NOT be implemented now:
+
+- XGBoost inference
+- Random Forest inference
+- Isolation Forest
+- ML training
+- SHAP
+- LangGraph
+- CrewAI
+- Ollama
+- LLM inference
+- Agentic troubleshooting
+- Automated remediation
+- WebSockets
+- Authentication
+- Docker deployment
+- Cloud deployment
+
+The current target pipeline is:
+
+Network Interface
+       |
+       v
+     Scapy
+       |
+       v
+Packet Capture
+       |
+       v
+Flow Aggregation
+       |
+       v
+Feature Extraction
+       |
+       v
+     MongoDB
+       |
+       v
+    FastAPI
+       |
+       v
+React Frontend
+
+
+============================================================
+TECHNOLOGY STACK
+============================================================
+
+Backend language:
+Python 3.11+
+
+Web framework:
+FastAPI
+
+ASGI server:
+Uvicorn
+
+Packet capture:
+Scapy
+
+System/network information:
+psutil
+
+Database:
+MongoDB
+
+MongoDB Python driver:
+PyMongo
+
+Data validation:
+Pydantic / Pydantic Settings
+
+Configuration:
+python-dotenv or pydantic-settings
+
+Testing:
+pytest
+
+API documentation:
+FastAPI automatic Swagger/OpenAPI documentation
+
+
+============================================================
+BACKEND ARCHITECTURE
+============================================================
+
+The backend follows a layered architecture.
+
+React Frontend
+      |
+      | HTTP REST
+      v
+FastAPI Routes
+      |
+      v
+Service Layer
+      |
+      +----------------------+
+      |                      |
+      v                      v
+Scapy/Flow Processing    Statistics Service
+      |                      |
+      v                      |
+Feature Extraction           |
+      |                      |
+      +----------+-----------+
+                 |
+                 v
+          Repository Layer
+                 |
+                 v
+              MongoDB
+
+
+IMPORTANT ARCHITECTURAL RULE:
+
+Routes must NOT contain packet-processing logic.
+
+Routes should call service functions.
+
+Scapy packet capture must NOT be directly implemented inside
+FastAPI route functions.
+
+Recommended flow:
+
+API Route
+   ->
+Service
+   ->
+Scapy / Flow Manager
+   ->
+Feature Extractor
+   ->
+Repository
+   ->
+MongoDB
+
+
+============================================================
+RECOMMENDED PROJECT STRUCTURE
+============================================================
+
+backend/
+|
+├── app/
+│   |
+│   ├── main.py
+│   |
+│   ├── api/
+│   │   |
+│   │   └── routes/
+│   │       ├── network.py
+│   │       ├── logs.py
+│   │       └── stats.py
+│   |
+│   ├── services/
+│   │   ├── scapy_service.py
+│   │   ├── monitoring_service.py
+│   │   ├── flow_manager.py
+│   │   ├── feature_extractor.py
+│   │   └── statistics_service.py
+│   |
+│   ├── database/
+│   │   ├── mongodb.py
+│   │   └── repositories/
+│   │       └── flow_repository.py
+│   |
+│   ├── models/
+│   │   └── flow.py
+│   |
+│   ├── schemas/
+│   │   ├── network.py
+│   │   ├── flow.py
+│   │   └── statistics.py
+│   |
+│   ├── core/
+│   │   └── config.py
+│   |
+│   └── utils/
+│       └── helpers.py
+|
+├── tests/
+│   ├── test_network.py
+│   ├── test_flows.py
+│   └── test_stats.py
+|
+├── .env
+├── .env.example
+├── requirements.txt
+├── README.md
+└── run.py
+
+
+============================================================
+FILE RESPONSIBILITIES
+============================================================
+
+app/main.py
+-----------
+Creates the FastAPI application.
+
+Responsibilities:
+- Create FastAPI app.
+- Register routers.
+- Configure CORS.
+- Configure startup/shutdown lifecycle.
+- Expose health endpoint.
+- Do not put Scapy packet processing here.
+
+
+app/api/routes/network.py
+-------------------------
+Network monitoring control APIs.
+
+Responsibilities:
+- Get network interfaces.
+- Get monitoring status.
+- Start monitoring.
+- Stop monitoring.
+
+Routes:
+GET  /api/network/interfaces
+GET  /api/network/status
+POST /api/network/start
+POST /api/network/stop
+
+
+app/api/routes/logs.py
+----------------------
+Network flow/log retrieval APIs.
+
+Routes:
+GET /api/logs
+GET /api/logs/{id}
+
+
+app/api/routes/stats.py
+-----------------------
+Network statistics APIs.
+
+Routes:
+GET /api/stats/current
+GET /api/stats/traffic
+GET /api/stats/protocols
+GET /api/stats/top-sources
+
+
+app/services/scapy_service.py
+-----------------------------
+Responsible for packet capture.
+
+Responsibilities:
+- Start Scapy capture.
+- Stop Scapy capture.
+- Select network interface.
+- Receive packets.
+- Pass packets to Flow Manager.
+- Do not directly implement MongoDB queries.
+
+
+app/services/monitoring_service.py
+----------------------------------
+Controls the lifecycle of network monitoring.
+
+Responsibilities:
+- Maintain monitoring state.
+- Start Scapy in a background execution context.
+- Stop Scapy safely.
+- Track selected interface.
+- Prevent multiple monitoring sessions from starting
+  simultaneously.
+
+
+app/services/flow_manager.py
+----------------------------
+Responsible for identifying and maintaining active flows.
+
+Responsibilities:
+- Receive packets from Scapy.
+- Determine flow identity.
+- Handle forward and backward directions.
+- Maintain packet timestamps.
+- Maintain packet lengths.
+- Maintain TCP flag counts.
+- Maintain flow state.
+- Decide when a flow is ready to be persisted.
+
+
+app/services/feature_extractor.py
+---------------------------------
+Responsible for calculating the ML feature vector.
+
+It must calculate EXACTLY the following required features:
+
+1. Flow Duration
+2. Total Forward Packets
+3. Total Backward Packets
+4. Total Length of Forward Packets
+5. Total Length of Backward Packets
+6. Forward Packet Length Mean
+7. Backward Packet Length Mean
+8. Flow Bytes/second
+9. Flow Packets/second
+10. Flow IAT Mean
+11. Forward IAT Mean
+12. Backward IAT Mean
+13. Forward PSH Flags
+14. Backward PSH Flags
+15. Forward URG Flags
+16. SYN Flag Count
+17. ACK Flag Count
+18. RST Flag Count
+19. FIN Flag Count
+20. Average Packet Size
+21. Active Mean
+22. Idle Mean
+23. Destination Port
+24. Protocol
+
+
+IMPORTANT:
+Do not rename these ML feature fields arbitrarily.
+
+Use consistent snake_case field names in MongoDB:
+
+flow_duration
+total_forward_packets
+total_backward_packets
+total_length_forward_packets
+total_length_backward_packets
+forward_packet_length_mean
+backward_packet_length_mean
+flow_bytes_per_second
+flow_packets_per_second
+flow_iat_mean
+forward_iat_mean
+backward_iat_mean
+forward_psh_flags
+backward_psh_flags
+forward_urg_flags
+syn_flag_count
+ack_flag_count
+rst_flag_count
+fin_flag_count
+average_packet_size
+active_mean
+idle_mean
+destination_port
+protocol
+
+
+app/services/statistics_service.py
+----------------------------------
+Calculates dashboard-level statistics.
+
+Responsibilities:
+- Current packet rate.
+- Current bandwidth.
+- Active flows.
+- Protocol distribution.
+- Unique source IP count.
+- Unique destination IP count.
+- Traffic history.
+- Top source IPs.
+
+
+app/database/mongodb.py
+-----------------------
+Creates and manages MongoDB connection.
+
+Responsibilities:
+- Read MongoDB URI from environment variables.
+- Create MongoClient.
+- Select database.
+- Expose database/collection access.
+- Handle connection errors.
+
+
+app/database/repositories/flow_repository.py
+--------------------------------------------
+All MongoDB operations for network flow documents.
+
+Responsibilities:
+- Insert flow.
+- Get recent flows.
+- Get flow by ID.
+- Filter flows.
+- Count flows.
+- Aggregate traffic statistics.
+- Aggregate protocol statistics.
+- Aggregate top source IPs.
+
+
+app/schemas/network.py
+----------------------
+Pydantic schemas for network API requests/responses.
+
+Examples:
+StartMonitoringRequest
+InterfaceResponse
+MonitoringStatusResponse
+
+
+app/schemas/flow.py
+-------------------
+Pydantic schemas for network flow API responses.
+
+Must represent the ML feature fields accurately.
+
+
+app/schemas/statistics.py
+-------------------------
+Pydantic schemas for dashboard statistics responses.
+
+
+app/core/config.py
+------------------
+Centralized configuration.
+
+Environment variables:
+
+MONGODB_URI
+MONGODB_DATABASE
+MONGODB_COLLECTION
+CORS_ORIGINS
+DEFAULT_INTERFACE
+FLOW_TIMEOUT_SECONDS
+
+
+============================================================
+MONGODB DESIGN
+============================================================
+
+Database:
+
+network_security
+
+Main collection:
+
+network_logs
+
+
+Each document represents an aggregated network flow.
+
+DO NOT store every raw packet as a separate MongoDB document.
+
+Instead:
+
+Raw Packets
+    |
+    v
+Flow Aggregation
+    |
+    v
+Feature Extraction
+    |
+    v
+One flow document
+
+
+============================================================
+NETWORK LOG DOCUMENT SCHEMA
+============================================================
+
+Example:
+
+{
+    "_id": ObjectId,
+
+    "timestamp": "2026-08-11T14:32:25Z",
+
+    "interface": "wlp2s0",
+
+    "source_ip": "192.168.1.25",
+
+    "destination_ip": "142.250.195.14",
+
+    "source_port": 52134,
+
+    "destination_port": 443,
+
+    "protocol": "TCP",
+
+    "flow_duration": 10.42,
+
+    "total_forward_packets": 125,
+
+    "total_backward_packets": 98,
+
+    "total_length_forward_packets": 18450,
+
+    "total_length_backward_packets": 12320,
+
+    "forward_packet_length_mean": 147.6,
+
+    "backward_packet_length_mean": 125.7,
+
+    "flow_bytes_per_second": 2950.3,
+
+    "flow_packets_per_second": 21.4,
+
+    "flow_iat_mean": 0.048,
+
+    "forward_iat_mean": 0.052,
+
+    "backward_iat_mean": 0.061,
+
+    "forward_psh_flags": 12,
+
+    "backward_psh_flags": 7,
+
+    "forward_urg_flags": 0,
+
+    "syn_flag_count": 20,
+
+    "ack_flag_count": 95,
+
+    "rst_flag_count": 5,
+
+    "fin_flag_count": 5,
+
+    "average_packet_size": 139.2,
+
+    "active_mean": 8.2,
+
+    "idle_mean": 2.2
+}
+
+
+============================================================
+FLOW IDENTIFICATION
+============================================================
+
+A flow should initially be identified using:
+
+Source IP
+Destination IP
+Source Port
+Destination Port
+Protocol
+
+A bidirectional connection must be treated as ONE logical flow.
+
+Example:
+
+Forward:
+
+192.168.1.25:52134
+        ->
+142.250.195.14:443
+
+Backward:
+
+142.250.195.14:443
+        ->
+192.168.1.25:52134
+
+These belong to the same flow.
+
+The Flow Manager must distinguish forward and backward packets.
+
+
+============================================================
+FLOW TERMINATION
+============================================================
+
+The implementation should support flow termination based on:
+
+1. TCP FIN/RST when appropriate.
+2. Flow timeout for inactive flows.
+
+Use a configurable timeout:
+
+FLOW_TIMEOUT_SECONDS
+
+Do not hardcode the timeout throughout the codebase.
+
+
+============================================================
+FEATURE CALCULATION REQUIREMENTS
+============================================================
+
+Flow Duration:
+Time between first packet and last packet in the flow.
+
+Total Forward Packets:
+Number of packets in the forward direction.
+
+Total Backward Packets:
+Number of packets in the reverse direction.
+
+Total Length of Forward Packets:
+Sum of packet lengths in forward direction.
+
+Total Length of Backward Packets:
+Sum of packet lengths in backward direction.
+
+Forward Packet Length Mean:
+Average packet length in forward direction.
+
+Backward Packet Length Mean:
+Average packet length in backward direction.
+
+Flow Bytes/second:
+Total bytes in flow divided by duration.
+
+Flow Packets/second:
+Total packets in flow divided by duration.
+
+Flow IAT Mean:
+Average inter-arrival time between consecutive packets
+in the complete flow.
+
+Forward IAT Mean:
+Average inter-arrival time between forward packets.
+
+Backward IAT Mean:
+Average inter-arrival time between backward packets.
+
+Forward PSH Flags:
+Number of TCP PSH flags in forward direction.
+
+Backward PSH Flags:
+Number of TCP PSH flags in backward direction.
+
+Forward URG Flags:
+Number of TCP URG flags in forward direction.
+
+SYN Flag Count:
+Number of TCP SYN flags.
+
+ACK Flag Count:
+Number of TCP ACK flags.
+
+RST Flag Count:
+Number of TCP RST flags.
+
+FIN Flag Count:
+Number of TCP FIN flags.
+
+Average Packet Size:
+Average size of all packets in the flow.
+
+Active Mean:
+Mean active period according to the chosen flow
+activity definition.
+
+Idle Mean:
+Mean idle period according to the chosen flow
+activity definition.
+
+Destination Port:
+Destination transport-layer port.
+
+Protocol:
+Transport/network protocol represented consistently.
+
+
+============================================================
+IMPORTANT FEATURE-ENGINEERING RULES
+============================================================
+
+The feature extractor must handle edge cases safely.
+
+Examples:
+
+If duration == 0:
+Do not divide by zero.
+
+If there are no forward packets:
+Forward packet mean should use a safe value such as 0.
+
+If there are no backward packets:
+Backward packet mean should use a safe value such as 0.
+
+If there is only one packet:
+IAT mean should be handled safely.
+
+All numeric feature fields must have consistent types.
+
+Do not store NaN or Infinity in MongoDB.
+
+Document the exact fallback behavior for undefined features.
+
+
+============================================================
+API CONTRACT
+============================================================
+
+The following API endpoints are FROZEN.
+
+Do not rename or remove them.
+
+------------------------------------------------------------
+1. GET /api/network/interfaces
+------------------------------------------------------------
+
+Purpose:
+Return network interfaces available on the host.
+
+Request:
+No body.
+
+Response:
+
+{
+    "interfaces": [
+        {
+            "name": "wlp2s0",
+            "description": "Wireless interface"
+        },
+        {
+            "name": "eth0",
+            "description": "Ethernet interface"
+        }
+    ]
+}
+
+
+------------------------------------------------------------
+2. GET /api/network/status
+------------------------------------------------------------
+
+Purpose:
+Return current monitoring state.
+
+Response when running:
+
+{
+    "status": "running",
+    "interface": "wlp2s0",
+    "started_at": "2026-08-11T14:30:00Z"
+}
+
+Response when stopped:
+
+{
+    "status": "stopped",
+    "interface": null,
+    "started_at": null
+}
+
+
+------------------------------------------------------------
+3. POST /api/network/start
+------------------------------------------------------------
+
+Purpose:
+Start Scapy monitoring.
+
+Request:
+
+{
+    "interface": "wlp2s0"
+}
+
+Response:
+
+{
+    "status": "running",
+    "interface": "wlp2s0",
+    "message": "Network monitoring started successfully"
+}
+
+
+------------------------------------------------------------
+4. POST /api/network/stop
+------------------------------------------------------------
+
+Purpose:
+Stop Scapy monitoring.
+
+Request:
+No body.
+
+Response:
+
+{
+    "status": "stopped",
+    "message": "Network monitoring stopped successfully"
+}
+
+
+------------------------------------------------------------
+5. GET /api/logs
+------------------------------------------------------------
+
+Purpose:
+Return recent network flow documents.
+
+Supported query parameters:
+
+limit
+skip
+protocol
+source_ip
+destination_ip
+
+Example:
+
+GET /api/logs?limit=50&protocol=TCP
+
+Response:
+
+{
+    "logs": [
+        {
+            "id": "66b8a123",
+            "timestamp": "2026-08-11T14:32:25Z",
+            "interface": "wlp2s0",
+
+            "source_ip": "192.168.1.25",
+            "destination_ip": "142.250.195.14",
+
+            "source_port": 52134,
+            "destination_port": 443,
+
+            "protocol": "TCP",
+
+            "flow_duration": 10.42,
+            "total_forward_packets": 125,
+            "total_backward_packets": 98,
+
+            "total_length_forward_packets": 18450,
+            "total_length_backward_packets": 12320,
+
+            "forward_packet_length_mean": 147.6,
+            "backward_packet_length_mean": 125.7,
+
+            "flow_bytes_per_second": 2950.3,
+            "flow_packets_per_second": 21.4,
+
+            "flow_iat_mean": 0.048,
+            "forward_iat_mean": 0.052,
+            "backward_iat_mean": 0.061,
+
+            "forward_psh_flags": 12,
+            "backward_psh_flags": 7,
+            "forward_urg_flags": 0,
+
+            "syn_flag_count": 20,
+            "ack_flag_count": 95,
+            "rst_flag_count": 5,
+            "fin_flag_count": 5,
+
+            "average_packet_size": 139.2,
+            "active_mean": 8.2,
+            "idle_mean": 2.2
+        }
+    ],
+
+    "total": 1
+}
+
+
+------------------------------------------------------------
+6. GET /api/logs/{id}
+------------------------------------------------------------
+
+Purpose:
+Return a single complete flow document.
+
+Response:
+Same schema as an individual log above.
+
+
+------------------------------------------------------------
+7. GET /api/stats/current
+------------------------------------------------------------
+
+Purpose:
+Return current dashboard statistics.
+
+Response:
+
+{
+    "timestamp": "2026-08-11T14:32:30Z",
+    "packets_per_second": 12430,
+    "bytes_per_second": 8240000,
+    "active_flows": 124,
+    "tcp_packets": 9200,
+    "udp_packets": 2800,
+    "icmp_packets": 430,
+    "unique_source_ips": 85,
+    "unique_destination_ips": 42
+}
+
+
+------------------------------------------------------------
+8. GET /api/stats/traffic
+------------------------------------------------------------
+
+Purpose:
+Return traffic history.
+
+Query parameter:
+
+duration
+
+Supported examples:
+5m
+15m
+1h
+6h
+24h
+
+Example:
+
+GET /api/stats/traffic?duration=1h
+
+Response:
+
+{
+    "duration": "1h",
+    "data": [
+        {
+            "timestamp": "14:25",
+            "packets_per_second": 8200,
+            "bytes_per_second": 1200000
+        },
+        {
+            "timestamp": "14:26",
+            "packets_per_second": 9100,
+            "bytes_per_second": 1400000
+        }
+    ]
+}
+
+
+------------------------------------------------------------
+9. GET /api/stats/protocols
+------------------------------------------------------------
+
+Purpose:
+Return protocol distribution.
+
+Response:
+
+{
+    "TCP": 72.4,
+    "UDP": 21.3,
+    "ICMP": 6.3
+}
+
+
+------------------------------------------------------------
+10. GET /api/stats/top-sources
+------------------------------------------------------------
+
+Purpose:
+Return top source IPs.
+
+Query parameter:
+
+limit
+
+Example:
+
+GET /api/stats/top-sources?limit=10
+
+Response:
+
+{
+    "sources": [
+        {
+            "ip": "192.168.1.25",
+            "packet_count": 18430,
+            "bytes": 2458234
+        },
+        {
+            "ip": "192.168.1.12",
+            "packet_count": 8230,
+            "bytes": 1204320
+        }
+    ]
+}
+
+
+============================================================
+HEALTH ENDPOINT
+============================================================
+
+A basic health endpoint is allowed:
+
+GET /health
+
+Response:
+
+{
+    "status": "ok"
+}
+
+This endpoint is for backend testing and deployment health checks.
+
+It is NOT part of the frontend API contract.
+
+
+============================================================
+ENVIRONMENT CONFIGURATION
+============================================================
+
+Create .env.example:
+
+MONGODB_URI=mongodb://localhost:27017
+MONGODB_DATABASE=network_security
+MONGODB_COLLECTION=network_logs
+
+CORS_ORIGINS=http://localhost:5173
+
+DEFAULT_INTERFACE=
+
+FLOW_TIMEOUT_SECONDS=30
+
+
+Do not commit the real .env file.
+
+Add .env to .gitignore.
+
+
+============================================================
+DEPENDENCIES
+============================================================
+
+Initial requirements.txt:
+
+fastapi
+uvicorn[standard]
+pymongo
+pydantic
+pydantic-settings
+python-dotenv
+scapy
+psutil
+pytest
+httpx
+
+
+Do NOT install ML/LLM dependencies in this phase.
+
+Do NOT install:
+
+xgboost
+scikit-learn
+torch
+transformers
+langgraph
+langchain
+ollama
+
+
+============================================================
+ERROR HANDLING
+============================================================
+
+Use proper HTTP status codes.
+
+Examples:
+
+400:
+Invalid request.
+
+404:
+Requested flow/interface does not exist.
+
+409:
+Monitoring already running or invalid monitoring state.
+
+500:
+Unexpected internal server error.
+
+503:
+MongoDB or monitoring service unavailable.
+
+Do not expose internal stack traces in API responses.
+
+
+============================================================
+LOGGING
+============================================================
+
+Use Python logging.
+
+Log important events:
+
+- Application startup.
+- MongoDB connection.
+- MongoDB connection failure.
+- Monitoring started.
+- Monitoring stopped.
+- Interface selected.
+- Scapy errors.
+- Flow creation.
+- Flow expiration.
+- MongoDB insertion errors.
+
+Do not log every packet individually.
+
+Packet-level logging will create excessive output.
+
+
+============================================================
+SCAPY REQUIREMENTS
+============================================================
+
+Scapy must run without storing all captured packets in memory.
+
+Use:
+
+store=False
+
+The packet callback should be lightweight.
+
+Do not perform expensive MongoDB writes for every packet.
+
+Packets should first be aggregated into active flows.
+
+Persist completed/expired flows to MongoDB.
+
+Scapy must run in a background execution mechanism so that
+FastAPI remains responsive.
+
+The following must work simultaneously:
+
+- FastAPI APIs
+- Scapy capture
+- MongoDB operations
+
+
+============================================================
+MONGODB INDEXING
+============================================================
+
+Create appropriate indexes.
+
+At minimum:
+
+timestamp
+source_ip
+destination_ip
+protocol
+
+Potential compound indexes can be added after measuring query
+requirements.
+
+Do not create excessive indexes unnecessarily.
+
+
+============================================================
+PERFORMANCE REQUIREMENTS
+============================================================
+
+The system should NOT:
+
+- Insert one MongoDB document per packet.
+- Block FastAPI while Scapy is capturing.
+- Load the entire MongoDB collection for dashboard statistics.
+- Return unlimited logs from /api/logs.
+
+Use:
+
+- Flow aggregation.
+- Pagination.
+- MongoDB aggregation pipelines.
+- Background monitoring.
+- Appropriate indexes.
+
+
+============================================================
+FUTURE ML INTEGRATION
+============================================================
+
+The current backend must be designed so that ML can later consume
+the exact feature vector stored in MongoDB.
+
+Future pipeline:
+
+Scapy
+   |
+   v
+Flow Features
+   |
+   +---------> MongoDB
+   |
+   v
+XGBoost / Other pretrained model
+   |
+   v
+Prediction
+   |
+   v
+Attack Alert
+   |
+   v
+User clicks DIAGNOSE
+   |
+   v
+Agentic AI
+
+
+The current implementation MUST NOT implement this future pipeline.
+
+
+============================================================
+FUTURE AGENTIC AI INTEGRATION
+============================================================
+
+The future agent will be able to access:
+
+1. MongoDB network logs.
+2. Network statistics.
+3. Diagnostic tools.
+
+Potential future tools:
+
+- ping
+- traceroute
+- DNS lookup
+- port connectivity check
+- route inspection
+- network interface inspection
+- connection inspection
+- firewall status
+- process inspection
+- service status
+- netstat/ss
+- IP configuration
+
+The agent will only be invoked when the administrator selects
+"Diagnose".
+
+The LLM will NOT continuously process network traffic.
+
+The current backend should therefore focus entirely on creating
+high-quality structured network data.
+
+
+============================================================
+PHASED IMPLEMENTATION
+============================================================
+
+The backend will be implemented in FIVE phases.
+
+Do NOT attempt all phases at once.
+
+Complete one phase, test it, and only then proceed.
+
+
+============================================================
+PHASE 1 — BACKEND FOUNDATION
+============================================================
+
+OBJECTIVE:
+
+Create a clean, working FastAPI backend with MongoDB connectivity
+and the basic network API foundation.
+
+TASKS:
+
+1. Create the complete backend folder structure.
+
+2. Create FastAPI application in app/main.py.
+
+3. Configure Uvicorn.
+
+4. Create configuration management using environment variables.
+
+5. Create .env.example.
+
+6. Configure MongoDB using PyMongo.
+
+7. Create MongoDB database:
+
+network_security
+
+8. Create collection:
+
+network_logs
+
+9. Create Pydantic schemas for:
+   - network requests
+   - network responses
+   - flow documents
+   - statistics responses
+
+10. Configure CORS for:
+    http://localhost:5173
+
+11. Implement:
+
+GET /health
+
+12. Implement:
+
+GET /api/network/interfaces
+
+Use psutil or appropriate system APIs to discover interfaces.
+
+13. Implement the basic monitoring state manager.
+
+The monitoring state should initially support:
+
+STOPPED
+
+RUNNING
+
+14. Implement:
+
+GET /api/network/status
+
+15. Create placeholder implementations for:
+
+POST /api/network/start
+POST /api/network/stop
+
+At this stage these endpoints may return controlled responses
+without starting real Scapy capture.
+
+16. Add proper error handling.
+
+17. Add Python logging.
+
+18. Verify Swagger/OpenAPI works at:
+
+/docs
+
+19. Test MongoDB connection.
+
+20. Write basic unit/API tests.
+
+============================================================
+PHASE 1 ACCEPTANCE CRITERIA
+============================================================
+
+Phase 1 is complete only when ALL of the following work:
+
+1. Backend starts successfully:
+
+uvicorn app.main:app --reload
+
+2. Swagger opens successfully.
+
+3. GET /health returns:
+
+{
+    "status": "ok"
+}
+
+4. GET /api/network/interfaces returns actual interfaces.
+
+5. GET /api/network/status returns monitoring state.
+
+6. POST /api/network/start accepts:
+
+{
+    "interface": "..."
+}
+
+and changes monitoring state to RUNNING.
+
+7. POST /api/network/stop changes state to STOPPED.
+
+8. MongoDB connection succeeds.
+
+9. No secrets are hardcoded.
+
+10. CORS is configured.
+
+11. Backend code follows the defined folder structure.
+
+12. No ML or LLM dependencies/features are introduced.
+
+============================================================
+IMPORTANT INSTRUCTIONS FOR THE CODING AGENT
+============================================================
+
+1. Do not redesign the architecture without a strong reason.
+
+2. Do not rename the frozen API endpoints.
+
+3. Do not modify the frontend API contract.
+
+4. Do not implement future ML/LLM functionality.
+
+5. Do not store raw packets individually in MongoDB.
+
+6. Do not put Scapy logic inside API route files.
+
+7. Keep Scapy, flow processing, feature extraction, database access,
+   and API routing as separate layers.
+
+8. Use type hints.
+
+9. Use Pydantic models for API validation.
+
+10. Use environment variables for configuration.
+
+11. Write readable, modular Python.
+
+12. Avoid unnecessary dependencies.
+
+13. Do not create complex abstractions unless they are actually
+    required.
+
+14. After completing each phase, run tests before proceeding.
+
+15. Do not silently change the API response format.
+
+16. Preserve the exact ML feature names specified in this document.
+
+17. Handle division-by-zero, missing TCP fields, malformed packets,
+    and incomplete flows safely.
+
+18. Never allow a single malformed packet to terminate the
+    monitoring service.
+
+19. FastAPI must remain responsive while packet capture is active.
+
+20. The implementation should be suitable for a college project
+    prototype but should follow reasonable software engineering
+    practices.
+
+
+============================================================
+END OF PHASE 1
+============================================================
+============================================================
+PHASE 2 — REAL SCAPY PACKET CAPTURE
+============================================================
+
+STATUS OF PHASE 1
+------------------
+
+PHASE 1 IS COMPLETE.
+
+The following functionality already exists and MUST NOT be recreated,
+duplicated, renamed, or unnecessarily modified:
+
+- FastAPI application
+- Uvicorn configuration
+- Project structure
+- Environment configuration
+- .env.example
+- MongoDB connection
+- network_security database configuration
+- network_logs collection configuration
+- Pydantic schemas
+- CORS
+- /health
+- /api/network/interfaces
+- /api/network/status
+- /api/network/start
+- /api/network/stop
+- /api/logs
+- /api/logs/{id}
+- /api/stats/current
+- /api/stats/traffic
+- /api/stats/protocols
+- /api/stats/top-sources
+- Monitoring state management
+- Error handling
+- Python logging
+- Swagger/OpenAPI
+- Phase 1 tests
+
+IMPORTANT:
+Before making any changes, inspect the existing Phase 1 code and
+understand how these components are currently implemented.
+
+Do NOT create duplicate services, routes, schemas, or configuration
+systems if they already exist.
+
+
+============================================================
+OBJECTIVE
+============================================================
+
+Replace the Phase 1 placeholder monitoring implementation with
+REAL LIVE NETWORK PACKET CAPTURE using Scapy.
+
+The existing API:
+
+POST /api/network/start
+
+must now actually start packet capture.
+
+The existing API:
+
+POST /api/network/stop
+
+must actually stop packet capture.
+
+The existing API:
+
+GET /api/network/status
+
+must reflect the real monitoring state.
+
+
+============================================================
+PHASE 2 SCOPE
+============================================================
+
+Implement ONLY:
+
+1. Real Scapy packet capture.
+2. Background execution of packet capture.
+3. Safe packet callback.
+4. Basic packet information extraction.
+5. Clean start/stop lifecycle.
+6. Error handling for packet capture.
+7. Integration with the EXISTING monitoring service.
+8. Tests for packet capture lifecycle.
+
+DO NOT implement:
+
+- Flow aggregation
+- Forward/backward flow reconstruction
+- ML feature extraction
+- The 24 ML features
+- XGBoost
+- ML prediction
+- Attack classification
+- Agentic AI
+- LLM
+- LangGraph
+- Ollama
+- SHAP
+- Troubleshooting tools
+- Automated remediation
+- WebSockets
+- New API endpoints
+
+
+============================================================
+EXISTING ARCHITECTURE MUST BE PRESERVED
+============================================================
+
+The intended architecture is:
+
+FastAPI Route
+      |
+      v
+Existing Monitoring Service
+      |
+      v
+Scapy Service
+      |
+      v
+Scapy sniff()
+      |
+      v
+Packet Callback
+
+
+Do NOT put Scapy implementation directly inside the API route.
+
+The API route should continue delegating monitoring operations to
+the existing service layer.
+
+
+============================================================
+SCAPY SERVICE
+============================================================
+
+If the existing Phase 1 project already contains:
+
+app/services/scapy_service.py
+
+use it.
+
+If it does not exist, create it.
+
+The Scapy service must be responsible for:
+
+- Starting packet capture.
+- Stopping packet capture.
+- Receiving packets.
+- Passing packets to a callback.
+- Handling Scapy-specific errors.
+- Preventing unlimited packet storage.
+
+Use:
+
+store=False
+
+when calling Scapy sniff().
+
+Conceptually:
+
+sniff(
+    iface=interface,
+    prn=packet_callback,
+    store=False
+)
+
+The implementation may use an appropriate Scapy mechanism for
+cleanly stopping the capture.
+
+
+============================================================
+BACKGROUND EXECUTION
+============================================================
+
+CRITICAL REQUIREMENT:
+
+Scapy capture MUST NOT block FastAPI.
+
+The existing request:
+
+POST /api/network/start
+
+must return promptly after successfully starting the monitoring
+process.
+
+Scapy should execute in a background thread or another suitable
+background mechanism.
+
+Desired behavior:
+
+POST /api/network/start
+        |
+        v
+Existing Monitoring Service
+        |
+        v
+Start background capture
+        |
+        +--------------------+
+        |                    |
+        v                    v
+HTTP response          Scapy sniff()
+returns immediately          |
+                              v
+                         Live packets
+
+
+FastAPI must remain responsive while Scapy is capturing.
+
+
+============================================================
+PACKET CALLBACK
+============================================================
+
+Implement a lightweight packet callback.
+
+The callback is ONLY for Phase 2 verification.
+
+It should safely inspect a captured packet and extract basic
+information when available:
+
+- timestamp
+- packet length
+- protocol
+- source IP
+- destination IP
+- source port
+- destination port
+
+Example internal representation:
+
+{
+    "timestamp": "2026-08-11T22:15:30Z",
+    "length": 1420,
+    "protocol": "TCP",
+    "source_ip": "192.168.1.25",
+    "destination_ip": "142.250.195.14",
+    "source_port": 52134,
+    "destination_port": 443
+}
+
+This information is for development/debugging only.
+
+DO NOT treat this as the final ML flow schema.
+
+
+============================================================
+PACKET LAYER HANDLING
+============================================================
+
+Packets may not contain all expected protocol layers.
+
+Safely handle:
+
+- Ethernet
+- IPv4
+- IPv6
+- TCP
+- UDP
+- ICMP
+- ARP
+- Other packets
+
+Do not assume every packet contains:
+
+- IP
+- TCP
+- UDP
+- source port
+- destination port
+
+Check the relevant Scapy layers before accessing their fields.
+
+A malformed or unexpected packet must NOT terminate the entire
+monitoring process.
+
+
+============================================================
+MONGODB
+============================================================
+
+DO NOT store every captured packet in MongoDB.
+
+Phase 2 MUST NOT create one MongoDB document per packet.
+
+The existing MongoDB connection and collection configuration
+should remain unchanged.
+
+MongoDB will receive aggregated flow documents in Phase 3.
+
+Current Phase 2 pipeline:
+
+Network Interface
+       |
+       v
+Scapy
+       |
+       v
+Packet Callback
+       |
+       v
+Basic packet processing / debug logging
+
+
+Future Phase 3 pipeline:
+
+Network Interface
+       |
+       v
+Scapy
+       |
+       v
+Flow Manager
+       |
+       v
+Feature Extractor
+       |
+       v
+MongoDB
+
+
+============================================================
+EXISTING API INTEGRATION
+============================================================
+
+Do NOT create new endpoints.
+
+Use the existing endpoints.
+
+------------------------------------------------------------
+POST /api/network/start
+------------------------------------------------------------
+
+Existing request:
+
+{
+    "interface": "wlp2s0"
+}
+
+New Phase 2 behavior:
+
+1. Validate interface using existing Phase 1 logic.
+2. Verify monitoring is not already running.
+3. Start the existing Monitoring Service.
+4. Monitoring Service starts Scapy in the background.
+5. Return the existing successful response.
+
+Expected response:
+
+{
+    "status": "running",
+    "interface": "wlp2s0",
+    "message": "Network monitoring started successfully"
+}
+
+
+------------------------------------------------------------
+POST /api/network/stop
+------------------------------------------------------------
+
+Existing endpoint must now actually stop the Scapy capture.
+
+Expected response:
+
+{
+    "status": "stopped",
+    "message": "Network monitoring stopped successfully"
+}
+
+
+------------------------------------------------------------
+GET /api/network/status
+------------------------------------------------------------
+
+Must reflect actual Scapy monitoring state.
+
+Running:
+
+{
+    "status": "running",
+    "interface": "wlp2s0",
+    "started_at": "..."
+}
+
+Stopped:
+
+{
+    "status": "stopped",
+    "interface": null,
+    "started_at": null
+}
+
+
+============================================================
+DUPLICATE START PROTECTION
+============================================================
+
+If monitoring is already running:
+
+POST /api/network/start
+
+must NOT create a second Scapy capture.
+
+The existing Phase 1 behavior should remain intact.
+
+Expected behavior:
+
+HTTP 409 Conflict
+
+{
+    "detail": "Network monitoring is already running"
+}
+
+
+============================================================
+INVALID INTERFACE
+============================================================
+
+If an invalid interface is supplied:
+
+POST /api/network/start
+
+{
+    "interface": "invalid_interface"
+}
+
+the existing Phase 1 validation must reject it.
+
+Do not attempt to start Scapy on an invalid interface.
+
+
+============================================================
+ERROR HANDLING
+============================================================
+
+Handle:
+
+- Scapy initialization errors.
+- Permission errors.
+- Invalid interface errors.
+- Capture startup errors.
+- Capture shutdown errors.
+- Unexpected packet structures.
+- Exceptions inside packet callback.
+
+An exception caused by one packet MUST NOT terminate the entire
+capture service.
+
+Use the existing Phase 1 logging/error-handling architecture.
+
+
+============================================================
+WINDOWS DEVELOPMENT
+============================================================
+
+The development environment may be Windows.
+
+Scapy packet capture on Windows may require Npcap.
+
+If packet capture fails because of missing packet-capture support,
+provide a clear diagnostic error explaining the environment
+requirement.
+
+Do NOT modify system security settings automatically.
+
+Do NOT hardcode administrator credentials.
+
+The backend code should remain platform-aware where necessary.
+
+
+============================================================
+PHASE 2 TESTING
+============================================================
+
+After implementation, run all existing Phase 1 tests first.
+
+Then add Phase 2 tests.
+
+
+------------------------------------------------------------
+TEST 1 — Backend startup
+------------------------------------------------------------
+
+Run:
+
+uvicorn app.main:app --reload
+
+Expected:
+Application starts without errors.
+
+
+------------------------------------------------------------
+TEST 2 — Interface discovery
+------------------------------------------------------------
+
+Call:
+
+GET /api/network/interfaces
+
+Expected:
+Actual system interfaces are returned.
+
+
+------------------------------------------------------------
+TEST 3 — Initial state
+------------------------------------------------------------
+
+Call:
+
+GET /api/network/status
+
+Expected:
+
+status = stopped
+
+
+------------------------------------------------------------
+TEST 4 — Start capture
+------------------------------------------------------------
+
+Call:
+
+POST /api/network/start
+
+with a valid interface.
+
+Expected:
+
+status = running
+
+
+------------------------------------------------------------
+TEST 5 — Real packet capture
+------------------------------------------------------------
+
+While monitoring is running, generate normal network traffic.
+
+Examples:
+
+- Open a website.
+- Ping a host.
+- Perform DNS queries.
+- Use another network application.
+
+Verify through backend logs/debug output that Scapy receives
+actual packets.
+
+
+------------------------------------------------------------
+TEST 6 — API responsiveness
+------------------------------------------------------------
+
+While Scapy is capturing, repeatedly call:
+
+GET /api/network/status
+
+The API must respond normally.
+
+Scapy capture must NOT block FastAPI.
+
+
+------------------------------------------------------------
+TEST 7 — Duplicate start
+------------------------------------------------------------
+
+Call:
+
+POST /api/network/start
+
+again while already running.
+
+Verify that a second capture is NOT created.
+
+
+------------------------------------------------------------
+TEST 8 — Stop capture
+------------------------------------------------------------
+
+Call:
+
+POST /api/network/stop
+
+Verify:
+
+- Scapy stops.
+- Monitoring state becomes stopped.
+- Background capture terminates safely.
+
+
+------------------------------------------------------------
+TEST 9 — Restart
+------------------------------------------------------------
+
+Start monitoring again after stopping.
+
+Verify:
+
+- Scapy starts again.
+- Packets are captured.
+- No stale thread/state remains.
+
+
+------------------------------------------------------------
+TEST 10 — Existing Phase 1 regression tests
+------------------------------------------------------------
+
+Run all Phase 1 tests again.
+
+Phase 2 must NOT break any existing functionality.
+
+
+============================================================
+PHASE 2 ACCEPTANCE CRITERIA
+============================================================
+
+Phase 2 is complete only when:
+
+[ ] Existing Phase 1 functionality still works.
+
+[ ] POST /api/network/start starts REAL Scapy capture.
+
+[ ] POST /api/network/stop stops REAL Scapy capture.
+
+[ ] GET /api/network/status reflects actual monitoring state.
+
+[ ] Scapy runs in the background.
+
+[ ] FastAPI remains responsive during capture.
+
+[ ] store=False is used.
+
+[ ] Real packets can be observed during capture.
+
+[ ] Invalid interfaces are rejected.
+
+[ ] Duplicate monitoring sessions are prevented.
+
+[ ] Individual packets are NOT stored in MongoDB.
+
+[ ] Unexpected packet structures do not crash monitoring.
+
+[ ] Scapy errors are handled safely.
+
+[ ] Phase 1 tests still pass.
+
+[ ] Phase 2 tests pass.
+
+[ ] No ML/LLM functionality has been implemented.
+
+[ ] No new API endpoints have been introduced.
+
+
+============================================================
+PHASE 2 DELIVERABLE
+============================================================
+
+The completed backend must demonstrate:
+
+Existing API
+     |
+     v
+Monitoring Service
+     |
+     v
+Real Scapy Capture
+     |
+     v
+Live Network Packets
+     |
+     v
+Basic Packet Processing
+
+MongoDB is NOT expected to contain the final ML feature records
+after Phase 2.
+
+The final ML-ready flow documents will be implemented in Phase 3.
+
+
+============================================================
+CODING AGENT INSTRUCTION
+============================================================
+
+Before making changes:
+
+1. Inspect the complete existing Phase 1 implementation.
+2. Identify which components already exist.
+3. Reuse existing services, routes, schemas, configuration,
+   monitoring state, logging, and error handling.
+4. Do not recreate existing functionality.
+5. Do not rename existing endpoints.
+6. Do not modify the frontend API contract.
+7. Do not implement Phase 3.
+
+After implementation:
+
+1. Run all tests.
+2. Start FastAPI.
+3. Test interface discovery.
+4. Start Scapy capture.
+5. Generate real network traffic.
+6. Verify packets are captured.
+7. Verify the API remains responsive.
+8. Stop Scapy.
+9. Verify monitoring state.
+10. Restart and verify again.
+
+STOP AFTER PHASE 2.
+
+DO NOT AUTOMATICALLY PROCEED TO PHASE 3.
+
+============================================================
+END OF PHASE 2
+============================================================
+============================================================
+PHASE 1 + PHASE 2 — END-TO-END SMOKE TEST
+============================================================
+
+OBJECTIVE
+
+Create ONE end-to-end smoke test that verifies that the complete
+implemented backend works together.
+
+Do not create another set of isolated unit tests.
+
+The purpose of this test is to verify:
+
+FastAPI
+    ↓
+Network interface discovery
+    ↓
+Monitoring start API
+    ↓
+Monitoring service
+    ↓
+Background Scapy capture
+    ↓
+Real packet capture
+    ↓
+Packet callback parsing
+    ↓
+Monitoring status
+    ↓
+Monitoring stop API
+
+
+============================================================
+TEST REQUIREMENTS
+============================================================
+
+Create:
+
+tests/test_e2e_monitoring.py
+
+The test should verify the following sequence.
+
+1. Verify the FastAPI application is reachable.
+
+2. Call:
+
+GET /health
+
+Verify HTTP 200 and:
+
+{
+    "status": "ok"
+}
+
+
+3. Call:
+
+GET /api/network/interfaces
+
+Verify:
+
+- HTTP 200
+- At least one interface exists.
+- Select one valid usable interface dynamically.
+- Do NOT hardcode an interface name such as Wi-Fi,
+  Ethernet, eth0, wlan0, etc.
+
+
+4. Call:
+
+GET /api/network/status
+
+Verify initial state is:
+
+stopped
+
+
+5. Call:
+
+POST /api/network/start
+
+using the dynamically selected interface.
+
+Verify:
+
+- HTTP 200
+- status == "running"
+- returned interface matches the selected interface.
+
+
+6. Immediately call:
+
+GET /api/network/status
+
+Verify:
+
+- HTTP 200
+- status == "running"
+- interface is correct.
+
+
+7. Verify that FastAPI remains responsive while Scapy
+is running.
+
+Call:
+
+GET /api/network/status
+
+again after a short delay.
+
+The request must return successfully and must not hang.
+
+
+8. Generate harmless local network traffic while monitoring
+is active.
+
+For example, perform a simple localhost/network request.
+
+The test must NOT perform port scanning or any intrusive
+network activity.
+
+The objective is only to cause packets to pass through
+the selected interface.
+
+
+9. Wait briefly for the background Scapy callback to process
+the packets.
+
+Do not use an unnecessarily long fixed sleep.
+
+Use a reasonable timeout/polling mechanism if possible.
+
+
+10. Verify that the Scapy monitoring thread is still alive
+and that packet processing did not crash.
+
+Use the existing monitoring/scapy service state if available.
+
+
+11. Call:
+
+GET /api/network/status
+
+Verify:
+
+status == "running"
+
+
+12. Call:
+
+POST /api/network/stop
+
+Verify:
+
+- HTTP 200
+- status == "stopped"
+
+
+13. Call:
+
+GET /api/network/status
+
+Verify:
+
+{
+    "status": "stopped",
+    "interface": null,
+    ...
+}
+
+
+14. Verify that the Scapy background capture has actually
+terminated.
+
+Do not merely verify the API response.
+
+
+15. Finally run:
+
+GET /api/logs
+
+GET /api/stats/current
+
+GET /api/stats/traffic
+
+GET /api/stats/protocols
+
+GET /api/stats/top-sources
+
+Verify that none of these endpoints crash after monitoring
+has been stopped.
+
+They may legitimately return empty/zero data because flow
+aggregation and MongoDB persistence of ML features belong
+to Phase 3.
+
+
+============================================================
+IMPORTANT
+============================================================
+
+This test must NOT require:
+
+- XGBoost
+- ML
+- LLM
+- Agentic AI
+- MongoDB flow documents
+- 24 ML feature extraction
+
+Those belong to later phases.
+
+
+============================================================
+CLEANUP REQUIREMENT
+============================================================
+
+The test MUST guarantee that monitoring is stopped even if
+an assertion fails.
+
+Use appropriate cleanup/finally logic.
+
+The test must not leave:
+
+- Scapy threads
+- background capture
+- monitoring state
+- network resources
+
+running after the test.
+
+
+============================================================
+SUCCESS CRITERIA
+============================================================
+
+The test should produce a clear result such as:
+
+============================================================
+NETSAGE END-TO-END SMOKE TEST
+============================================================
+
+[PASS] FastAPI health
+[PASS] Interface discovery
+[PASS] Initial monitoring state
+[PASS] Monitoring start
+[PASS] Scapy background capture
+[PASS] API responsiveness during capture
+[PASS] Packet callback processing
+[PASS] Monitoring status
+[PASS] Monitoring stop
+[PASS] Scapy shutdown
+[PASS] Logs API
+[PASS] Statistics APIs
+[PASS] Cleanup
+
+============================================================
+PHASE 1 + PHASE 2: PASS
+============================================================
+
+If the test cannot perform real packet capture because of
+Windows/Npcap permissions or environment limitations,
+clearly report the environment issue instead of falsely
+marking the test as passed.
+
+Do not mock Scapy for this end-to-end test.
+
+The purpose of this test is to verify the REAL integration.
+============================================================
+============================================================
+PHASE 3 — FLOW AGGREGATION, FEATURE EXTRACTION & MONGODB
+============================================================
+
+STATUS OF PREVIOUS PHASES
+--------------------------
+
+PHASE 1 — BACKEND FOUNDATION
+COMPLETED
+
+PHASE 2 — REAL SCAPY PACKET CAPTURE
+COMPLETED
+
+The existing implementation must be preserved.
+
+Before making any changes, inspect the current implementation of:
+
+- Scapy service
+- Monitoring service
+- Network routes
+- MongoDB connection
+- Flow schemas
+- Existing tests
+- Existing end-to-end smoke test
+
+Do NOT recreate functionality that already exists.
+
+Do NOT rename or modify the existing frontend API contract.
+
+Do NOT implement Phase 4 or Phase 5 functionality.
+
+
+============================================================
+PHASE 3 OBJECTIVE
+============================================================
+
+Convert the live packets captured by Scapy into structured
+bidirectional network flows.
+
+For each completed flow:
+
+1. Identify the flow.
+2. Group packets belonging to the same flow.
+3. Distinguish forward and backward packets.
+4. Maintain flow-level statistics while packets arrive.
+5. Calculate the exact 24 features required by the future
+   intrusion-detection ML model.
+6. Persist one aggregated flow document in MongoDB.
+7. Make the stored document available through the existing
+   /api/logs APIs.
+
+The final Phase 3 pipeline must be:
+
+Network
+    |
+    v
+Scapy
+    |
+    v
+Packet Callback
+    |
+    v
+Flow Manager
+    |
+    v
+Bidirectional Flow
+    |
+    v
+Feature Extractor
+    |
+    v
+MongoDB
+    |
+    v
+Existing FastAPI Log APIs
+
+
+============================================================
+PHASE 3 SCOPE
+============================================================
+
+IMPLEMENT:
+
+- Flow identification.
+- Bidirectional flow aggregation.
+- Forward/backward packet classification.
+- Packet timestamps.
+- Packet lengths.
+- Inter-arrival times.
+- TCP flag counting.
+- Flow duration.
+- Active/idle timing.
+- 24 ML feature extraction.
+- MongoDB flow persistence.
+- Existing /api/logs integration.
+- Existing /api/logs/{id} integration.
+- Tests for flow aggregation.
+- Tests for feature extraction.
+- End-to-end flow persistence testing.
+
+DO NOT IMPLEMENT:
+
+- XGBoost.
+- ML model loading.
+- ML inference.
+- Attack prediction.
+- Attack labels.
+- Confidence scores.
+- SHAP.
+- LLM.
+- Agentic AI.
+- LangGraph.
+- Ollama.
+- Troubleshooting tools.
+- Automated remediation.
+- WebSockets.
+- New frontend endpoints.
+- New API contracts unless absolutely necessary.
+
+
+============================================================
+CORE ARCHITECTURE
+============================================================
+
+The Phase 3 architecture should be:
+
+Scapy
+  |
+  v
+Packet Callback
+  |
+  v
+Flow Manager
+  |
+  +----------------------------+
+  |                            |
+  v                            v
+Active Flow State         Flow Timeout / FIN/RST
+  |
+  v
+Feature Extractor
+  |
+  v
+Flow Repository
+  |
+  v
+MongoDB
+
+
+IMPORTANT:
+
+The packet callback should remain lightweight.
+
+Do NOT perform expensive MongoDB operations for every packet.
+
+Packets should update in-memory flow state.
+
+MongoDB persistence should happen when a flow is considered
+complete or expires.
+
+
+============================================================
+FILES
+============================================================
+
+Use the existing Phase 1 and Phase 2 structure.
+
+Primary components:
+
+app/services/scapy_service.py
+
+app/services/monitoring_service.py
+
+app/services/flow_manager.py
+
+app/services/feature_extractor.py
+
+app/database/repositories/flow_repository.py
+
+app/schemas/flow.py
+
+tests/test_flows.py
+
+tests/test_feature_extractor.py
+
+tests/test_e2e_flow.py
+
+
+If flow_manager.py or feature_extractor.py already exist,
+inspect and extend them instead of replacing them unnecessarily.
+
+
+============================================================
+FLOW IDENTIFICATION
+============================================================
+
+A network flow is identified using:
+
+Source IP
+Destination IP
+Source Port
+Destination Port
+Protocol
+
+However, the system must treat the forward and reverse directions
+as ONE bidirectional logical flow.
+
+Example:
+
+Forward packet:
+
+192.168.1.25:52134
+        ->
+142.250.195.14:443
+
+Reverse packet:
+
+142.250.195.14:443
+        ->
+192.168.1.25:52134
+
+These packets belong to the same flow.
+
+
+============================================================
+CANONICAL FLOW KEY
+============================================================
+
+Implement a canonical flow-key mechanism so that reverse-direction
+packets map to the same flow.
+
+Conceptually:
+
+Forward key:
+
+(
+    src_ip,
+    src_port,
+    dst_ip,
+    dst_port,
+    protocol
+)
+
+Reverse key:
+
+(
+    dst_ip,
+    dst_port,
+    src_ip,
+    src_port,
+    protocol
+)
+
+The Flow Manager must normalize these into a single logical flow.
+
+The implementation must NOT create two separate flow documents
+for forward and reverse traffic belonging to the same connection.
+
+
+============================================================
+FLOW DIRECTION
+============================================================
+
+The first valid packet establishes the initial forward direction.
+
+For example:
+
+First packet:
+
+192.168.1.25:52134
+        ->
+142.250.195.14:443
+
+This becomes:
+
+FORWARD
+
+A reverse packet:
+
+142.250.195.14:443
+        ->
+192.168.1.25:52134
+
+becomes:
+
+BACKWARD
+
+
+All subsequent packets must be classified consistently.
+
+
+============================================================
+FLOW STATE
+============================================================
+
+Each active flow should maintain enough information to calculate
+all required features.
+
+The internal flow state should contain information such as:
+
+- first packet timestamp
+- last packet timestamp
+- forward packet timestamps
+- backward packet timestamps
+- forward packet lengths
+- backward packet lengths
+- total packet count
+- total byte count
+- TCP PSH counts
+- TCP URG counts
+- SYN count
+- ACK count
+- RST count
+- FIN count
+- destination port
+- protocol
+- active periods
+- idle periods
+
+
+The exact internal representation is an implementation detail.
+
+Do NOT expose internal flow-state implementation details
+through the frontend API.
+
+
+============================================================
+FLOW TERMINATION
+============================================================
+
+A flow should be finalized when one of the following occurs:
+
+1. TCP FIN/RST indicates the connection has ended.
+
+OR
+
+2. The flow has been inactive for FLOW_TIMEOUT_SECONDS.
+
+The existing configuration value:
+
+FLOW_TIMEOUT_SECONDS
+
+must be reused.
+
+Do NOT hardcode the timeout in multiple files.
+
+
+============================================================
+FLOW TIMEOUT PROCESSING
+============================================================
+
+The system must periodically identify expired flows.
+
+Expired flows must:
+
+1. Be converted into their final feature vector.
+2. Be persisted to MongoDB.
+3. Be removed from active in-memory flow state.
+
+Do not allow inactive flows to remain in memory indefinitely.
+
+
+============================================================
+TCP FLAGS
+============================================================
+
+For TCP packets, safely inspect the TCP flags.
+
+Track:
+
+PSH
+URG
+SYN
+ACK
+RST
+FIN
+
+Required counts:
+
+Forward PSH Flags
+Backward PSH Flags
+Forward URG Flags
+SYN Flag Count
+ACK Flag Count
+RST Flag Count
+FIN Flag Count
+
+
+IMPORTANT:
+
+SYN/ACK/RST/FIN counts are flow-level counts.
+
+PSH and URG must distinguish forward and backward directions
+where required.
+
+
+============================================================
+PACKET LENGTH
+============================================================
+
+Use the packet length consistently throughout the implementation.
+
+Track:
+
+- Forward packet lengths.
+- Backward packet lengths.
+- Total packet length.
+
+Use the same length definition consistently for all calculations.
+
+Do not mix:
+
+- IP payload length
+- TCP payload length
+- Ethernet frame length
+
+without documenting the choice.
+
+The feature extractor must use one consistent packet-length
+definition for all packet-size-related features.
+
+
+============================================================
+INTER-ARRIVAL TIME
+============================================================
+
+Maintain timestamps for packets in:
+
+1. Complete flow.
+2. Forward direction.
+3. Backward direction.
+
+Calculate:
+
+Flow IAT Mean
+
+Forward IAT Mean
+
+Backward IAT Mean
+
+
+If there are fewer than two relevant timestamps:
+
+Use a safe documented value of 0.
+
+Never produce NaN or Infinity.
+
+
+============================================================
+REQUIRED ML FEATURES
+============================================================
+
+The following 24 fields are REQUIRED.
+
+Do not rename them.
+
+Use the following MongoDB field names.
+
+------------------------------------------------------------
+1. Flow Duration
+------------------------------------------------------------
+
+Field:
+
+flow_duration
+
+Definition:
+
+Time between the first packet and the last packet of the flow.
+
+------------------------------------------------------------
+2. Total Forward Packets
+------------------------------------------------------------
+
+Field:
+
+total_forward_packets
+
+Definition:
+
+Number of packets in the forward direction.
+
+------------------------------------------------------------
+3. Total Backward Packets
+------------------------------------------------------------
+
+Field:
+
+total_backward_packets
+
+Definition:
+
+Number of packets in the backward direction.
+
+------------------------------------------------------------
+4. Total Length of Forward Packets
+------------------------------------------------------------
+
+Field:
+
+total_length_forward_packets
+
+Definition:
+
+Sum of lengths of all forward packets.
+
+------------------------------------------------------------
+5. Total Length of Backward Packets
+------------------------------------------------------------
+
+Field:
+
+total_length_backward_packets
+
+Definition:
+
+Sum of lengths of all backward packets.
+
+------------------------------------------------------------
+6. Forward Packet Length Mean
+------------------------------------------------------------
+
+Field:
+
+forward_packet_length_mean
+
+Definition:
+
+Average length of forward packets.
+
+------------------------------------------------------------
+7. Backward Packet Length Mean
+------------------------------------------------------------
+
+Field:
+
+backward_packet_length_mean
+
+Definition:
+
+Average length of backward packets.
+
+------------------------------------------------------------
+8. Flow Bytes/second
+------------------------------------------------------------
+
+Field:
+
+flow_bytes_per_second
+
+Definition:
+
+Total bytes in the flow divided by flow duration.
+
+Handle zero duration safely.
+
+------------------------------------------------------------
+9. Flow Packets/second
+------------------------------------------------------------
+
+Field:
+
+flow_packets_per_second
+
+Definition:
+
+Total packets divided by flow duration.
+
+Handle zero duration safely.
+
+------------------------------------------------------------
+10. Flow IAT Mean
+------------------------------------------------------------
+
+Field:
+
+flow_iat_mean
+
+Definition:
+
+Average inter-arrival time between consecutive packets
+in the complete flow.
+
+------------------------------------------------------------
+11. Forward IAT Mean
+------------------------------------------------------------
+
+Field:
+
+forward_iat_mean
+
+Definition:
+
+Average inter-arrival time between consecutive forward packets.
+
+------------------------------------------------------------
+12. Backward IAT Mean
+------------------------------------------------------------
+
+Field:
+
+backward_iat_mean
+
+Definition:
+
+Average inter-arrival time between consecutive backward packets.
+
+------------------------------------------------------------
+13. Forward PSH Flags
+------------------------------------------------------------
+
+Field:
+
+forward_psh_flags
+
+Definition:
+
+Number of PSH flags in forward TCP packets.
+
+------------------------------------------------------------
+14. Backward PSH Flags
+------------------------------------------------------------
+
+Field:
+
+backward_psh_flags
+
+Definition:
+
+Number of PSH flags in backward TCP packets.
+
+------------------------------------------------------------
+15. Forward URG Flags
+------------------------------------------------------------
+
+Field:
+
+forward_urg_flags
+
+Definition:
+
+Number of URG flags in forward TCP packets.
+
+------------------------------------------------------------
+16. SYN Flag Count
+------------------------------------------------------------
+
+Field:
+
+syn_flag_count
+
+Definition:
+
+Total SYN flag count in the flow.
+
+------------------------------------------------------------
+17. ACK Flag Count
+------------------------------------------------------------
+
+Field:
+
+ack_flag_count
+
+Definition:
+
+Total ACK flag count in the flow.
+
+------------------------------------------------------------
+18. RST Flag Count
+------------------------------------------------------------
+
+Field:
+
+rst_flag_count
+
+Definition:
+
+Total RST flag count in the flow.
+
+------------------------------------------------------------
+19. FIN Flag Count
+------------------------------------------------------------
+
+Field:
+
+fin_flag_count
+
+Definition:
+
+Total FIN flag count in the flow.
+
+------------------------------------------------------------
+20. Average Packet Size
+------------------------------------------------------------
+
+Field:
+
+average_packet_size
+
+Definition:
+
+Average size of all packets in the flow.
+
+------------------------------------------------------------
+21. Active Mean
+------------------------------------------------------------
+
+Field:
+
+active_mean
+
+Definition:
+
+Mean duration of active periods of the flow.
+
+Use a clearly documented activity definition.
+
+------------------------------------------------------------
+22. Idle Mean
+------------------------------------------------------------
+
+Field:
+
+idle_mean
+
+Definition:
+
+Mean duration of idle periods of the flow.
+
+Use the same documented activity definition consistently.
+
+------------------------------------------------------------
+23. Destination Port
+------------------------------------------------------------
+
+Field:
+
+destination_port
+
+Definition:
+
+Destination transport-layer port for the canonical flow.
+
+------------------------------------------------------------
+24. Protocol
+------------------------------------------------------------
+
+Field:
+
+protocol
+
+Definition:
+
+Protocol associated with the flow.
+
+Use a consistent representation.
+
+Example:
+
+TCP
+UDP
+ICMP
+
+
+============================================================
+FEATURE OUTPUT
+============================================================
+
+The Feature Extractor should return a structured object containing
+exactly the ML features required by the model.
+
+Conceptually:
+
+{
+    "flow_duration": ...,
+    "total_forward_packets": ...,
+    "total_backward_packets": ...,
+    "total_length_forward_packets": ...,
+    "total_length_backward_packets": ...,
+    "forward_packet_length_mean": ...,
+    "backward_packet_length_mean": ...,
+    "flow_bytes_per_second": ...,
+    "flow_packets_per_second": ...,
+    "flow_iat_mean": ...,
+    "forward_iat_mean": ...,
+    "backward_iat_mean": ...,
+    "forward_psh_flags": ...,
+    "backward_psh_flags": ...,
+    "forward_urg_flags": ...,
+    "syn_flag_count": ...,
+    "ack_flag_count": ...,
+    "rst_flag_count": ...,
+    "fin_flag_count": ...,
+    "average_packet_size": ...,
+    "active_mean": ...,
+    "idle_mean": ...,
+    "destination_port": ...,
+    "protocol": ...
+}
+
+
+Do not add ML prediction fields yet.
+
+
+============================================================
+MONGODB DOCUMENT
+============================================================
+
+When a flow is finalized, store ONE document.
+
+Example:
+
+{
+    "_id": ObjectId,
+
+    "timestamp": "2026-08-11T14:32:25Z",
+
+    "interface": "Wi-Fi",
+
+    "source_ip": "192.168.1.25",
+
+    "destination_ip": "142.250.195.14",
+
+    "source_port": 52134,
+
+    "destination_port": 443,
+
+    "protocol": "TCP",
+
+    "flow_duration": 10.42,
+
+    "total_forward_packets": 125,
+
+    "total_backward_packets": 98,
+
+    "total_length_forward_packets": 18450,
+
+    "total_length_backward_packets": 12320,
+
+    "forward_packet_length_mean": 147.6,
+
+    "backward_packet_length_mean": 125.7,
+
+    "flow_bytes_per_second": 2950.3,
+
+    "flow_packets_per_second": 21.4,
+
+    "flow_iat_mean": 0.048,
+
+    "forward_iat_mean": 0.052,
+
+    "backward_iat_mean": 0.061,
+
+    "forward_psh_flags": 12,
+
+    "backward_psh_flags": 7,
+
+    "forward_urg_flags": 0,
+
+    "syn_flag_count": 20,
+
+    "ack_flag_count": 95,
+
+    "rst_flag_count": 5,
+
+    "fin_flag_count": 5,
+
+    "average_packet_size": 139.2,
+
+    "active_mean": 8.2,
+
+    "idle_mean": 2.2,
+
+    "destination_port": 443,
+
+    "protocol": "TCP"
+}
+
+
+============================================================
+MONGODB PERSISTENCE
+============================================================
+
+Use the existing:
+
+app/database/repositories/flow_repository.py
+
+for persistence.
+
+The Flow Manager / Feature Extractor must NOT directly perform
+MongoDB queries.
+
+Desired architecture:
+
+Flow Manager
+     |
+     v
+Feature Extractor
+     |
+     v
+Flow Repository
+     |
+     v
+MongoDB
+
+
+The repository should expose functions conceptually similar to:
+
+insert_flow(flow)
+
+get_flow(flow_id)
+
+get_flows(...)
+
+count_flows(...)
+
+
+Reuse existing repository patterns from Phase 1.
+
+
+============================================================
+MONGODB INDEXES
+============================================================
+
+Ensure appropriate indexes exist for the existing log APIs.
+
+At minimum consider:
+
+timestamp
+source_ip
+destination_ip
+protocol
+
+Do not create excessive indexes.
+
+The implementation should use indexes where they improve
+the existing log-query operations.
+
+
+============================================================
+EXISTING LOG API INTEGRATION
+============================================================
+
+Do NOT create new log endpoints.
+
+Use the existing:
+
+GET /api/logs
+
+GET /api/logs/{id}
+
+
+After Phase 3, these endpoints must return REAL flow documents
+created from Scapy traffic.
+
+Example:
+
+GET /api/logs
+
+should return:
+
+{
+    "logs": [
+        {
+            "id": "...",
+            "timestamp": "...",
+            "source_ip": "...",
+            "destination_ip": "...",
+            "destination_port": 443,
+            "protocol": "TCP",
+            "flow_duration": 10.42,
+            ...
+        }
+    ],
+    "total": 1
+}
+
+
+The existing response contract must remain compatible with
+the frontend.
+
+Do not break existing pagination/filter behavior.
+
+
+============================================================
+STATISTICS
+============================================================
+
+Do not redesign the statistics APIs in Phase 3.
+
+Existing statistics endpoints must continue to work.
+
+However, once flow documents are being persisted, existing
+statistics APIs may begin returning real data.
+
+Do not implement a completely new statistics architecture.
+
+Phase 4 will optimize and expand statistics aggregation.
+
+
+============================================================
+REAL-TIME FLOW HANDLING
+============================================================
+
+Do not persist every packet.
+
+Example:
+
+1000 packets
+
+may belong to:
+
+20 flows
+
+The desired behavior is approximately:
+
+1000 packets
+      |
+      v
+20 in-memory flow states
+      |
+      v
+20 MongoDB documents
+
+The exact number depends on the traffic.
+
+
+============================================================
+MEMORY MANAGEMENT
+============================================================
+
+The Flow Manager must prevent unlimited growth of active flows.
+
+Use:
+
+FLOW_TIMEOUT_SECONDS
+
+to expire inactive flows.
+
+When a flow expires:
+
+1. Extract features.
+2. Persist to MongoDB.
+3. Remove from active flow state.
+
+Do not retain completed flows in memory.
+
+
+============================================================
+THREAD SAFETY
+============================================================
+
+Scapy capture runs in the background.
+
+Flow state may therefore be accessed from a background capture
+thread and potentially other monitoring operations.
+
+Use appropriate synchronization if necessary.
+
+Avoid unnecessary locking that would significantly reduce
+packet-processing performance.
+
+The implementation must not corrupt flow state when packets
+arrive rapidly.
+
+
+============================================================
+EDGE CASES
+============================================================
+
+Handle safely:
+
+1. Single-packet flows.
+2. Flows containing only forward packets.
+3. Flows containing only backward packets.
+4. Zero-duration flows.
+5. TCP flows.
+6. UDP flows.
+7. ICMP traffic.
+8. Missing TCP flags.
+9. Missing ports.
+10. Malformed packets.
+11. IPv6 packets.
+12. Flows that expire by timeout.
+13. Flows terminated by FIN.
+14. Flows terminated by RST.
+15. Very high packet rates.
+
+For unsupported feature values:
+
+Use a documented safe fallback.
+
+Never store:
+
+NaN
+
+Infinity
+
+-or invalid numeric values in MongoDB.
+
+
+============================================================
+FEATURE VALIDATION
+============================================================
+
+Create automated tests for every feature.
+
+Tests should use synthetic packet sequences where possible.
+
+Do NOT rely only on live network traffic to verify mathematical
+correctness.
+
+For example, construct a small known flow:
+
+Packet 1:
+forward
+length = 100
+timestamp = 1.0
+
+Packet 2:
+forward
+length = 200
+timestamp = 2.0
+
+Packet 3:
+backward
+length = 300
+timestamp = 3.0
+
+Then verify the expected:
+
+- packet counts
+- byte counts
+- packet means
+- duration
+- IAT values
+- average packet size
+
+
+The test data must have known expected results.
+
+
+============================================================
+TESTING PLAN
+============================================================
+
+Create:
+
+tests/test_flows.py
+
+tests/test_feature_extractor.py
+
+tests/test_e2e_flow.py
+
+
+------------------------------------------------------------
+UNIT TEST 1 — FLOW IDENTIFICATION
+------------------------------------------------------------
+
+Verify that:
+
+A -> B
+
+and:
+
+B -> A
+
+belong to the same logical flow.
+
+
+------------------------------------------------------------
+UNIT TEST 2 — DIRECTION CLASSIFICATION
+------------------------------------------------------------
+
+Verify that forward packets are counted as forward and
+reverse packets as backward.
+
+
+------------------------------------------------------------
+UNIT TEST 3 — PACKET COUNTS
+------------------------------------------------------------
+
+Verify:
+
+total_forward_packets
+
+total_backward_packets
+
+
+------------------------------------------------------------
+UNIT TEST 4 — PACKET LENGTHS
+------------------------------------------------------------
+
+Verify:
+
+total_length_forward_packets
+
+total_length_backward_packets
+
+
+------------------------------------------------------------
+UNIT TEST 5 — MEAN LENGTHS
+------------------------------------------------------------
+
+Verify:
+
+forward_packet_length_mean
+
+backward_packet_length_mean
+
+
+------------------------------------------------------------
+UNIT TEST 6 — FLOW RATE
+------------------------------------------------------------
+
+Verify:
+
+flow_bytes_per_second
+
+flow_packets_per_second
+
+
+------------------------------------------------------------
+UNIT TEST 7 — IAT
+------------------------------------------------------------
+
+Verify:
+
+flow_iat_mean
+
+forward_iat_mean
+
+backward_iat_mean
+
+
+------------------------------------------------------------
+UNIT TEST 8 — TCP FLAGS
+------------------------------------------------------------
+
+Verify:
+
+forward_psh_flags
+backward_psh_flags
+forward_urg_flags
+syn_flag_count
+ack_flag_count
+rst_flag_count
+fin_flag_count
+
+
+------------------------------------------------------------
+UNIT TEST 9 — AVERAGE PACKET SIZE
+------------------------------------------------------------
+
+Verify:
+
+average_packet_size
+
+
+------------------------------------------------------------
+UNIT TEST 10 — ACTIVE / IDLE
+------------------------------------------------------------
+
+Verify:
+
+active_mean
+
+idle_mean
+
+using the documented activity definition.
+
+
+------------------------------------------------------------
+UNIT TEST 11 — EDGE CASES
+------------------------------------------------------------
+
+Verify safe handling of:
+
+- zero duration
+- one packet
+- no backward packets
+- no forward packets
+- non-TCP traffic
+
+
+============================================================
+END-TO-END FLOW TEST
+============================================================
+
+Create:
+
+tests/test_e2e_flow.py
+
+This test should verify the actual integration:
+
+Scapy
+  |
+  v
+Packet Callback
+  |
+  v
+Flow Manager
+  |
+  v
+Feature Extractor
+  |
+  v
+MongoDB
+  |
+  v
+GET /api/logs
+
+
+The test should:
+
+1. Start monitoring.
+2. Generate harmless network traffic.
+3. Allow enough time for a flow to complete or expire.
+4. Verify that a flow document is created.
+5. Verify that the document contains the required ML fields.
+6. Verify that values are numeric/valid where appropriate.
+7. Verify that GET /api/logs returns the stored flow.
+8. Stop monitoring.
+9. Clean up all background state.
+
+
+Do not require XGBoost or ML inference.
+
+
+============================================================
+MONGODB VALIDATION
+============================================================
+
+After generating test traffic, verify that MongoDB contains
+flow documents.
+
+Example expected document characteristics:
+
+- timestamp exists
+- source_ip exists
+- destination_ip exists
+- destination_port exists when applicable
+- protocol exists
+- all 24 ML feature fields exist
+- numeric fields do not contain NaN
+- numeric fields do not contain Infinity
+
+
+The exact values will depend on the generated traffic.
+
+
+============================================================
+PERFORMANCE REQUIREMENTS
+============================================================
+
+Phase 3 must NOT:
+
+- Insert one document per packet.
+- Perform expensive database queries for every packet.
+- Block Scapy packet capture on slow MongoDB operations.
+- Keep completed flows indefinitely in memory.
+
+The packet-processing path should primarily update in-memory
+flow state.
+
+Database persistence should happen when flows are finalized.
+
+If necessary, database writes may be delegated to a safe
+background persistence mechanism.
+
+
+============================================================
+DATA CONSISTENCY
+============================================================
+
+Each finalized flow should produce exactly ONE MongoDB document.
+
+The same flow must not be inserted multiple times because of:
+
+- FIN handling
+- RST handling
+- timeout handling
+- duplicate cleanup
+
+Ensure flow finalization is idempotent or otherwise protected
+against duplicate persistence.
+
+
+============================================================
+PHASE 3 ACCEPTANCE CRITERIA
+============================================================
+
+Phase 3 is complete ONLY when:
+
+[ ] Existing Phase 1 functionality still works.
+
+[ ] Existing Phase 2 Scapy capture still works.
+
+[ ] Packets are grouped into bidirectional flows.
+
+[ ] Forward direction is identified correctly.
+
+[ ] Backward direction is identified correctly.
+
+[ ] Flow timeout works.
+
+[ ] TCP FIN/RST termination is handled.
+
+[ ] All 24 required ML features are calculated.
+
+[ ] Feature names exactly match the specification.
+
+[ ] Zero-duration cases are handled safely.
+
+[ ] Missing packet layers are handled safely.
+
+[ ] No NaN values are stored.
+
+[ ] No Infinity values are stored.
+
+[ ] Completed flows are stored in MongoDB.
+
+[ ] One logical flow produces one MongoDB document.
+
+[ ] Raw packets are NOT stored individually.
+
+[ ] GET /api/logs returns real flow documents.
+
+[ ] GET /api/logs/{id} returns a complete flow.
+
+[ ] Existing frontend API contract remains compatible.
+
+[ ] Unit tests pass.
+
+[ ] Feature calculation tests pass.
+
+[ ] End-to-end flow test passes.
+
+[ ] Phase 1 regression tests pass.
+
+[ ] Phase 2 regression tests pass.
+
+[ ] No XGBoost or ML inference has been implemented.
+
+[ ] No LLM or agentic AI has been implemented.
+
+
+============================================================
+PHASE 3 DELIVERABLE
+============================================================
+
+At the end of Phase 3, the backend must demonstrate:
+
+             LIVE NETWORK
+                  |
+                  v
+                SCAPY
+                  |
+                  v
+           PACKET CAPTURE
+                  |
+                  v
+           FLOW MANAGER
+                  |
+                  v
+       BIDIRECTIONAL FLOWS
+                  |
+                  v
+        24 ML FEATURES
+                  |
+                  v
+              MONGODB
+                  |
+                  v
+        GET /api/logs
+                  |
+                  v
+           REACT FRONTEND
+
+
+The system now has a complete ML-ready network data acquisition
+pipeline.
+
+The ML model itself is NOT implemented yet.
+
+============================================================
+CODING AGENT INSTRUCTION
+============================================================
+
+Before implementation:
+
+1. Read the entire description.txt.
+2. Confirm that Phase 1 and Phase 2 are already implemented.
+3. Inspect the existing code instead of recreating components.
+4. Understand the current Scapy callback architecture.
+5. Identify the correct integration point for Flow Manager.
+6. Preserve all existing API contracts.
+7. Preserve Phase 1 and Phase 2 functionality.
+
+During implementation:
+
+1. Keep packet capture lightweight.
+2. Keep flow processing modular.
+3. Keep feature extraction separate from flow management.
+4. Keep MongoDB access inside the repository layer.
+5. Do not introduce ML/LLM functionality.
+6. Do not create duplicate API endpoints.
+7. Do not store raw packets individually.
+8. Do not silently change feature definitions.
+
+After implementation:
+
+1. Run all existing tests.
+2. Run all Phase 3 unit tests.
+3. Run feature calculation tests.
+4. Run the end-to-end flow test.
+5. Start FastAPI.
+6. Start Scapy monitoring.
+7. Generate harmless network traffic.
+8. Verify MongoDB receives completed flow documents.
+9. Verify GET /api/logs returns them.
+10. Verify the 24 features are present.
+11. Stop monitoring.
+12. Verify no background capture remains.
+
+Do NOT automatically proceed to Phase 4.
+
+STOP after Phase 3 is implemented and verified.
+
+============================================================
+END OF PHASE 3
+============================================================
