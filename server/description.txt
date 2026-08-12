@@ -3969,3 +3969,2268 @@ STOP after Phase 3 is implemented and verified.
 ============================================================
 END OF PHASE 3
 ============================================================
+============================================================
+PHASE 4 — BACKEND ANALYTICS & FRONTEND-READY APIs
+============================================================
+
+STATUS OF PREVIOUS PHASES
+--------------------------
+
+PHASE 1 — BACKEND FOUNDATION
+COMPLETED
+
+PHASE 2 — REAL SCAPY PACKET CAPTURE
+COMPLETED
+
+PHASE 3 — FLOW AGGREGATION, FEATURE EXTRACTION & MONGODB
+COMPLETED
+
+
+IMPORTANT:
+
+Phase 4 must build ONLY on the existing Phase 1, Phase 2 and
+Phase 3 implementation.
+
+Do not recreate existing functionality.
+
+Do not redesign the architecture without a strong reason.
+
+Do not rename existing API endpoints.
+
+Do not modify the existing frontend API contract unnecessarily.
+
+Do not implement XGBoost.
+
+Do not implement any ML model.
+
+Do not implement LLM functionality.
+
+Do not implement agentic AI.
+
+These are future implementations and are OUTSIDE Phase 4 and
+Phase 5.
+
+
+============================================================
+PHASE 4 OBJECTIVE
+============================================================
+
+Complete the backend monitoring and analytics layer.
+
+The backend must provide reliable, efficient and
+frontend-ready APIs for:
+
+1. Network flow logs.
+2. Flow details.
+3. Pagination.
+4. Filtering.
+5. Sorting.
+6. Network statistics.
+7. Traffic statistics.
+8. Protocol distribution.
+9. Top source statistics.
+10. MongoDB aggregation.
+11. Dashboard-ready API responses.
+12. API validation and error handling.
+13. Performance optimization.
+14. Complete automated testing.
+
+The frontend itself will NOT be implemented in Phase 4.
+
+The frontend developer will use these APIs to build the React
+interface in parallel.
+
+
+============================================================
+PHASE 4 ARCHITECTURE
+============================================================
+
+The completed backend architecture should be:
+
+                  LIVE NETWORK
+                       |
+                       v
+                     SCAPY
+                       |
+                       v
+                FLOW MANAGER
+                       |
+                       v
+                 24 FEATURES
+                       |
+                       v
+                   MONGODB
+                       |
+          +------------+------------+
+          |                         |
+          v                         v
+      FLOW LOGS                 STATISTICS
+          |                         |
+          v                         v
+    Logs Service             Statistics Service
+          |                         |
+          +------------+------------+
+                       |
+                       v
+                  FastAPI APIs
+                       |
+                       v
+              FRONTEND-READY DATA
+
+
+The React frontend is NOT part of this implementation phase.
+
+
+============================================================
+PART 1 — FLOW LOG API
+============================================================
+
+Existing endpoint:
+
+GET /api/logs
+
+Do NOT rename this endpoint.
+
+Purpose:
+
+Return completed network flow documents stored in MongoDB.
+
+
+------------------------------------------------------------
+PAGINATION
+------------------------------------------------------------
+
+Support:
+
+limit
+
+skip
+
+Example:
+
+GET /api/logs?limit=50&skip=0
+
+
+Requirements:
+
+- limit must be validated.
+- skip must be validated.
+- Do not retrieve the entire collection into Python.
+- Use MongoDB pagination.
+- Return total count where supported by the existing contract.
+
+
+Example:
+
+{
+    "logs": [
+        ...
+    ],
+    "total": 1250,
+    "limit": 50,
+    "skip": 0
+}
+
+
+Preserve the existing response structure if one already exists.
+
+
+============================================================
+PART 2 — FLOW FILTERING
+============================================================
+
+The logs API should support the existing filters where applicable:
+
+protocol
+
+source_ip
+
+destination_ip
+
+
+Examples:
+
+GET /api/logs?protocol=TCP
+
+GET /api/logs?source_ip=192.168.1.25
+
+GET /api/logs?destination_ip=142.250.195.14
+
+
+Filters should be applied by MongoDB.
+
+Do NOT retrieve all documents and filter them in Python.
+
+
+Filters may be combined.
+
+Example:
+
+GET /api/logs?protocol=TCP&source_ip=192.168.1.25
+
+
+============================================================
+PART 3 — FLOW SORTING
+============================================================
+
+The default log order should be:
+
+Newest flow first.
+
+Sort using:
+
+timestamp DESC
+
+
+If sorting functionality already exists, preserve it.
+
+Do not introduce unnecessary sorting parameters.
+
+
+============================================================
+PART 4 — SINGLE FLOW DETAILS
+============================================================
+
+Existing endpoint:
+
+GET /api/logs/{id}
+
+Do NOT rename this endpoint.
+
+Purpose:
+
+Return the complete flow document.
+
+The response should contain:
+
+- timestamp
+- source IP
+- destination IP
+- source port
+- destination port
+- protocol
+- all 24 ML features
+
+
+The 24 ML feature names must remain EXACTLY unchanged.
+
+No ML prediction fields should be added.
+
+Do NOT add:
+
+prediction
+
+confidence
+
+attack_type
+
+model
+
+shap_values
+
+or any other future ML fields.
+
+
+If the flow does not exist:
+
+Return HTTP 404 with a controlled error response.
+
+
+============================================================
+PART 5 — CURRENT NETWORK STATISTICS
+============================================================
+
+Existing endpoint:
+
+GET /api/stats/current
+
+Do NOT rename this endpoint.
+
+Purpose:
+
+Return a useful summary of the network activity available from
+the current backend data.
+
+Potential statistics include:
+
+- packets per second
+- bytes per second
+- active flows
+- TCP flows
+- UDP flows
+- ICMP flows
+- unique source IPs
+- unique destination IPs
+
+
+Example:
+
+{
+    "timestamp": "2026-08-11T14:32:30Z",
+    "packets_per_second": 12430,
+    "bytes_per_second": 8240000,
+    "active_flows": 124,
+    "tcp_flows": 90,
+    "udp_flows": 28,
+    "icmp_flows": 6,
+    "unique_source_ips": 85,
+    "unique_destination_ips": 42
+}
+
+
+IMPORTANT:
+
+Only return statistics that can be calculated accurately from
+the existing data.
+
+Do NOT fabricate real-time values.
+
+Clearly document how each statistic is calculated.
+
+If a statistic is derived from completed flows rather than
+raw live packets, document this appropriately.
+
+
+============================================================
+PART 6 — TRAFFIC STATISTICS
+============================================================
+
+Existing endpoint:
+
+GET /api/stats/traffic
+
+Purpose:
+
+Return time-series traffic information suitable for frontend
+charts.
+
+Preserve the existing API contract and duration parameter if
+already implemented.
+
+Examples:
+
+GET /api/stats/traffic?duration=5m
+
+GET /api/stats/traffic?duration=15m
+
+GET /api/stats/traffic?duration=1h
+
+GET /api/stats/traffic?duration=6h
+
+GET /api/stats/traffic?duration=24h
+
+
+Example response:
+
+{
+    "duration": "1h",
+    "data": [
+        {
+            "timestamp": "14:25",
+            "packets_per_second": 8200,
+            "bytes_per_second": 1200000
+        },
+        {
+            "timestamp": "14:26",
+            "packets_per_second": 9100,
+            "bytes_per_second": 1400000
+        }
+    ]
+}
+
+
+Use MongoDB aggregation where appropriate.
+
+
+============================================================
+PART 7 — PROTOCOL DISTRIBUTION
+============================================================
+
+Existing endpoint:
+
+GET /api/stats/protocols
+
+Purpose:
+
+Return protocol distribution based on stored flow data.
+
+Example:
+
+{
+    "TCP": 72.4,
+    "UDP": 21.3,
+    "ICMP": 6.3
+}
+
+
+The implementation must clearly define what the percentage
+represents.
+
+For example:
+
+percentage of flows by protocol
+
+OR
+
+percentage of packets by protocol
+
+Choose the definition that matches the existing data model
+and document it.
+
+Do not silently change the meaning later.
+
+
+============================================================
+PART 8 — TOP SOURCE IPs
+============================================================
+
+Existing endpoint:
+
+GET /api/stats/top-sources
+
+Purpose:
+
+Return the most active source IPs based on available flow data.
+
+Example:
+
+GET /api/stats/top-sources?limit=10
+
+
+Example response:
+
+{
+    "sources": [
+        {
+            "ip": "192.168.1.25",
+            "packet_count": 18430,
+            "bytes": 2458234
+        }
+    ]
+}
+
+
+Use MongoDB aggregation.
+
+Do not retrieve the entire collection into Python.
+
+
+============================================================
+PART 9 — MONGODB AGGREGATION
+============================================================
+
+Implement appropriate MongoDB aggregation pipelines for:
+
+- traffic statistics
+- protocol distribution
+- top source IPs
+- counts
+- sums
+- averages
+- time-based statistics
+
+
+Desired architecture:
+
+FastAPI Route
+      |
+      v
+Statistics Service
+      |
+      v
+Flow Repository
+      |
+      v
+MongoDB
+
+
+Do NOT place complex MongoDB aggregation pipelines directly
+inside FastAPI route functions.
+
+
+============================================================
+PART 10 — DATABASE INDEXES
+============================================================
+
+Inspect existing MongoDB indexes.
+
+Ensure appropriate indexes exist for commonly queried fields:
+
+timestamp
+
+source_ip
+
+destination_ip
+
+protocol
+
+
+Use compound indexes only when justified.
+
+Do not create unnecessary indexes.
+
+
+============================================================
+PART 11 — EMPTY DATABASE
+============================================================
+
+All APIs must handle an empty database gracefully.
+
+For example:
+
+GET /api/logs
+
+should return an empty result rather than an error.
+
+Statistics APIs should return valid zero/empty responses.
+
+The backend must never crash because no flows have been
+captured yet.
+
+
+============================================================
+PART 12 — PARAMETER VALIDATION
+============================================================
+
+Validate:
+
+limit
+
+skip
+
+duration
+
+top-source limit
+
+protocol
+
+IP filters
+
+
+Invalid parameters must produce controlled HTTP 400/422
+responses.
+
+Do not pass unvalidated values directly into database queries.
+
+
+============================================================
+PART 13 — FRONTEND-READY RESPONSE CONTRACT
+============================================================
+
+The frontend is NOT being implemented in Phase 4.
+
+However, all APIs must be completely ready for frontend
+consumption.
+
+Requirements:
+
+1. Every API must have a Pydantic response schema.
+2. Swagger documentation must clearly describe every response.
+3. Request parameters must be documented.
+4. Error responses must be predictable.
+5. Response field names must remain stable.
+6. JSON types must remain consistent.
+7. No unnecessary response fields should be added.
+8. Existing frontend API contracts must be preserved.
+
+
+The frontend developer should be able to use:
+
+/docs
+
+as the primary API reference.
+
+
+============================================================
+PART 14 — API TESTING
+============================================================
+
+Create or extend:
+
+tests/test_logs.py
+
+tests/test_stats.py
+
+
+Test:
+
+1. Log pagination.
+2. Log filtering.
+3. Log sorting.
+4. Single-flow retrieval.
+5. Missing-flow handling.
+6. Current statistics.
+7. Traffic statistics.
+8. Protocol distribution.
+9. Top source IPs.
+10. Empty database.
+11. Invalid parameters.
+
+
+Use known test data inserted into a test MongoDB collection.
+
+
+============================================================
+PART 15 — END-TO-END BACKEND TEST
+============================================================
+
+Create:
+
+tests/test_e2e_analytics.py
+
+
+The test should verify:
+
+Scapy
+   |
+   v
+Flow Manager
+   |
+   v
+24 Features
+   |
+   v
+MongoDB
+   |
+   v
+Analytics APIs
+
+
+Test sequence:
+
+1. Start network monitoring.
+2. Generate harmless network traffic.
+3. Allow flows to complete.
+4. Verify MongoDB contains flow documents.
+5. Call GET /api/logs.
+6. Call GET /api/logs/{id}.
+7. Call GET /api/stats/current.
+8. Call GET /api/stats/traffic.
+9. Call GET /api/stats/protocols.
+10. Call GET /api/stats/top-sources.
+11. Verify all responses are valid.
+12. Stop monitoring.
+13. Verify cleanup.
+
+
+No XGBoost or ML inference is involved.
+
+
+============================================================
+PART 16 — PERFORMANCE
+============================================================
+
+The backend should:
+
+- Use MongoDB aggregation for statistics.
+- Use indexes.
+- Use pagination.
+- Avoid loading the entire collection into Python.
+- Avoid repeated unnecessary database queries.
+- Avoid blocking Scapy capture.
+- Keep API response sizes reasonable.
+
+
+Do NOT introduce Redis or another caching system in Phase 4.
+
+Do not optimize prematurely.
+
+
+============================================================
+PART 17 — API DOCUMENTATION
+============================================================
+
+Ensure Swagger/OpenAPI correctly documents:
+
+GET /health
+
+GET /api/network/interfaces
+
+GET /api/network/status
+
+POST /api/network/start
+
+POST /api/network/stop
+
+GET /api/logs
+
+GET /api/logs/{id}
+
+GET /api/stats/current
+
+GET /api/stats/traffic
+
+GET /api/stats/protocols
+
+GET /api/stats/top-sources
+
+
+Every endpoint must have:
+
+- description
+- parameters
+- request schema where applicable
+- response schema
+- relevant error responses
+
+
+============================================================
+PHASE 4 ACCEPTANCE CRITERIA
+============================================================
+
+Phase 4 is complete ONLY when:
+
+[ ] Phase 1 tests pass.
+
+[ ] Phase 2 tests pass.
+
+[ ] Phase 3 tests pass.
+
+[ ] GET /api/logs supports pagination.
+
+[ ] GET /api/logs supports filtering.
+
+[ ] GET /api/logs returns flows in correct order.
+
+[ ] GET /api/logs/{id} returns complete flow information.
+
+[ ] All 24 ML features remain unchanged.
+
+[ ] Current statistics API returns real data.
+
+[ ] Traffic statistics API returns real data.
+
+[ ] Protocol statistics API returns real data.
+
+[ ] Top-source statistics API returns real data.
+
+[ ] MongoDB aggregation is used appropriately.
+
+[ ] Database indexes are appropriate.
+
+[ ] Empty database is handled safely.
+
+[ ] Invalid parameters are handled safely.
+
+[ ] All API responses have stable schemas.
+
+[ ] Swagger documentation is complete.
+
+[ ] Backend APIs are ready for frontend consumption.
+
+[ ] End-to-end analytics test passes.
+
+[ ] No XGBoost is implemented.
+
+[ ] No ML inference is implemented.
+
+[ ] No LLM is implemented.
+
+[ ] No agentic AI is implemented.
+
+[ ] No troubleshooting tools are implemented.
+
+[ ] No frontend code is implemented.
+
+
+============================================================
+PHASE 4 DELIVERABLE
+============================================================
+
+At the end of Phase 4, the backend must provide a complete
+monitoring and analytics API layer:
+
+                 LIVE NETWORK
+                      |
+                      v
+                    SCAPY
+                      |
+                      v
+               FLOW MANAGER
+                      |
+                      v
+                24 FEATURES
+                      |
+                      v
+                  MONGODB
+                      |
+             +--------+--------+
+             |                 |
+             v                 v
+         FLOW LOGS        STATISTICS
+             |                 |
+             v                 v
+       Logs Service      Statistics Service
+             |                 |
+             +--------+--------+
+                      |
+                      v
+                  FastAPI
+                      |
+                      v
+             FRONTEND-READY APIs
+
+
+The React frontend will consume these APIs in Phase 5.
+
+
+============================================================
+IMPORTANT FUTURE SCOPE
+============================================================
+
+XGBoost is NOT part of Phase 4.
+
+XGBoost is NOT part of Phase 5.
+
+ML inference is NOT part of Phase 4.
+
+ML inference is NOT part of Phase 5.
+
+Agentic AI is NOT part of Phase 4.
+
+Agentic AI is NOT part of Phase 5.
+
+LLM integration is NOT part of Phase 4.
+
+LLM integration is NOT part of Phase 5.
+
+These will be considered as FUTURE implementation phases
+after the current monitoring product is stable.
+
+
+============================================================
+CODING AGENT INSTRUCTION
+============================================================
+
+Before implementation:
+
+1. Read the complete description.txt.
+2. Confirm Phase 1, Phase 2 and Phase 3 are complete.
+3. Inspect the existing backend.
+4. Reuse existing services and repositories.
+5. Preserve all existing API endpoints.
+6. Preserve the 24 ML feature names.
+7. Do not modify Scapy unnecessarily.
+8. Do not implement frontend code.
+9. Do not implement XGBoost.
+10. Do not implement any AI functionality.
+
+After implementation:
+
+1. Run all existing tests.
+2. Run Phase 4 tests.
+3. Run the end-to-end analytics test.
+4. Start FastAPI.
+5. Verify all APIs through Swagger.
+6. Verify MongoDB aggregation.
+7. Verify pagination and filtering.
+8. Verify statistics.
+9. Verify empty-database behavior.
+10. Verify API response schemas.
+
+Do NOT automatically proceed to Phase 5.
+
+STOP after Phase 4 is implemented and verified.
+
+============================================================
+END OF PHASE 4
+============================================================
+============================================================
+PHASE 5 — FRONTEND + BACKEND INTEGRATION
+============================================================
+
+PROJECT:
+NetOpsAI
+
+============================================================
+PHASE 5 OBJECTIVE
+============================================================
+
+Integrate the completed React frontend with the completed
+FastAPI backend.
+
+At the end of Phase 5, NetOpsAI must work as a complete
+end-to-end network monitoring and analytics application:
+
+                USER
+                  |
+                  v
+             REACT FRONTEND
+                  |
+             HTTP / Axios
+                  |
+                  v
+             FASTAPI BACKEND
+                  |
+        +---------+---------+
+        |         |         |
+        v         v         v
+     Scapy     Services   Statistics
+        |         |         |
+        +---------+---------+
+                  |
+                  v
+               MongoDB
+
+
+The user must be able to:
+
+1. Open the React application.
+2. Discover available network interfaces.
+3. Select an interface.
+4. Start network monitoring.
+5. See monitoring status.
+6. Allow Scapy to capture live traffic.
+7. See network activity in the dashboard.
+8. View traffic statistics.
+9. View protocol distribution.
+10. View top source statistics.
+11. View recent network flows.
+12. Filter/paginate flow data where supported.
+13. Select an individual flow.
+14. View complete flow details and the 24 extracted features.
+15. Stop monitoring.
+16. Handle backend/network errors gracefully.
+
+
+============================================================
+IMPORTANT SCOPE RESTRICTIONS
+============================================================
+
+DO NOT implement:
+
+- XGBoost
+- ML inference
+- Attack classification
+- Attack confidence
+- LLM
+- Agentic AI
+- AI diagnosis
+- Automated troubleshooting
+- Automated remediation
+- SHAP
+- AI-generated explanations
+
+These are FUTURE EXTENSIONS.
+
+The current goal is a complete working:
+
+NETWORK MONITORING + FLOW ANALYTICS APPLICATION.
+
+
+============================================================
+PREVIOUS PHASES — DO NOT BREAK
+============================================================
+
+PHASE 1:
+Backend foundation — COMPLETED
+
+PHASE 2:
+Scapy packet capture — COMPLETED
+
+PHASE 3:
+Flow aggregation + 24 feature extraction + MongoDB —
+COMPLETED
+
+PHASE 4:
+Analytics APIs + frontend-ready backend — COMPLETED
+
+FRONTEND:
+React frontend — COMPLETED
+
+PHASE 5:
+Integration — CURRENT TASK
+
+
+Do not unnecessarily modify working Phase 1–4 backend code.
+
+
+============================================================
+PART 1 — INSPECT THE EXISTING FRONTEND
+============================================================
+
+Before changing any code:
+
+1. Inspect the complete frontend directory.
+2. Understand the existing component structure.
+3. Identify:
+   - Pages
+   - Components
+   - Hooks
+   - API utilities
+   - State management
+   - Routing
+   - Charts
+   - Tables
+   - Forms
+   - Styling
+4. Identify all currently hardcoded/mock data.
+5. Identify all API calls already present.
+6. Identify expected response structures.
+7. Identify loading states.
+8. Identify error states.
+
+Do NOT redesign the frontend unnecessarily.
+
+The existing frontend design should be preserved unless
+integration requires a small modification.
+
+
+============================================================
+PART 2 — CONFIGURE BACKEND URL
+============================================================
+
+Do NOT hardcode the backend URL throughout the frontend.
+
+Create/use a centralized API configuration.
+
+Development example:
+
+VITE_API_BASE_URL=http://localhost:8000
+
+The frontend should access APIs through the centralized
+configuration.
+
+Do not hardcode:
+
+http://localhost:8000
+
+inside individual components.
+
+
+============================================================
+PART 3 — FRONTEND API SERVICE
+============================================================
+
+Create or reuse a centralized API service.
+
+Example logical structure:
+
+frontend/
+    src/
+        api/
+            client.js
+            networkApi.js
+            logsApi.js
+            statsApi.js
+
+
+The exact structure should follow the existing frontend
+architecture where possible.
+
+
+The API service should provide functions corresponding to:
+
+getHealth()
+
+getInterfaces()
+
+getMonitoringStatus()
+
+startMonitoring(interface)
+
+stopMonitoring()
+
+getLogs(parameters)
+
+getFlow(id)
+
+getCurrentStats()
+
+getTrafficStats(parameters)
+
+getProtocolStats()
+
+getTopSources(parameters)
+
+
+Do not duplicate Axios configuration throughout components.
+
+
+============================================================
+PART 4 — HEALTH CHECK
+============================================================
+
+Connect the frontend to:
+
+GET /health
+
+Purpose:
+
+Determine whether the backend is reachable.
+
+The frontend should handle:
+
+SUCCESS:
+
+Backend available.
+
+FAILURE:
+
+Backend unavailable.
+
+Do not make the entire dashboard crash when the backend is
+temporarily unavailable.
+
+
+============================================================
+PART 5 — NETWORK INTERFACE DISCOVERY
+============================================================
+
+Connect:
+
+GET /api/network/interfaces
+
+
+Purpose:
+
+Retrieve available network interfaces.
+
+The interface selector should be populated dynamically.
+
+Do NOT hardcode interface names.
+
+Example UI:
+
+Network Interface
+
+[ Wi-Fi ▼ ]
+
+Available interfaces should come from the backend.
+
+
+Handle:
+
+- No interfaces.
+- Backend unavailable.
+- Interface discovery failure.
+
+
+============================================================
+PART 6 — MONITORING STATUS
+============================================================
+
+Connect:
+
+GET /api/network/status
+
+
+Display the current state:
+
+STOPPED
+
+or
+
+RUNNING
+
+
+The UI must not assume monitoring state.
+
+On page load:
+
+1. Call status API.
+2. Update UI accordingly.
+
+
+Example:
+
+Monitoring Status
+
+● RUNNING
+
+or
+
+● STOPPED
+
+
+============================================================
+PART 7 — START MONITORING
+============================================================
+
+Connect:
+
+POST /api/network/start
+
+
+Request:
+
+{
+    "interface": "selected_interface"
+}
+
+
+Frontend flow:
+
+User selects interface
+        ↓
+User clicks Start Monitoring
+        ↓
+Validate interface
+        ↓
+POST /api/network/start
+        ↓
+Backend starts Scapy
+        ↓
+Update UI state
+        ↓
+Display RUNNING
+
+
+Handle:
+
+- Invalid interface.
+- Backend error.
+- Monitoring already running.
+- Network permission errors.
+- Request timeout.
+
+
+Do not optimistically display RUNNING unless the backend
+successfully confirms the start.
+
+
+============================================================
+PART 8 — STOP MONITORING
+============================================================
+
+Connect:
+
+POST /api/network/stop
+
+
+Frontend flow:
+
+User clicks Stop
+        ↓
+POST /api/network/stop
+        ↓
+Backend stops Scapy
+        ↓
+Update status
+        ↓
+Display STOPPED
+
+
+Handle errors gracefully.
+
+
+============================================================
+PART 9 — DASHBOARD STATISTICS
+============================================================
+
+Connect:
+
+GET /api/stats/current
+
+
+Display available statistics returned by the backend.
+
+Potential cards:
+
+- Packets/sec
+- Bytes/sec
+- Active flows
+- TCP flows
+- UDP flows
+- ICMP flows
+- Unique source IPs
+- Unique destination IPs
+
+
+IMPORTANT:
+
+Do not invent statistics that the backend does not provide.
+
+Use the actual API response.
+
+
+============================================================
+PART 10 — TRAFFIC CHART
+============================================================
+
+Connect:
+
+GET /api/stats/traffic
+
+
+Display the traffic time-series returned by the backend.
+
+Possible controls:
+
+- 5 minutes
+- 15 minutes
+- 1 hour
+- 6 hours
+- 24 hours
+
+
+Only display duration options supported by the backend.
+
+
+Chart should show the available:
+
+- Packets/sec
+- Bytes/sec
+
+
+Use the existing charting library in the frontend if one
+already exists.
+
+Do not introduce another charting library unnecessarily.
+
+
+============================================================
+PART 11 — PROTOCOL DISTRIBUTION
+============================================================
+
+Connect:
+
+GET /api/stats/protocols
+
+
+Display protocol distribution.
+
+Example:
+
+TCP
+UDP
+ICMP
+
+
+Use the existing chart/card component from the frontend if
+available.
+
+
+Do not assume percentages are packet percentages unless
+that is what the backend API specifies.
+
+
+============================================================
+PART 12 — TOP SOURCE IPs
+============================================================
+
+Connect:
+
+GET /api/stats/top-sources
+
+
+Display the top source IPs returned by the backend.
+
+Example:
+
+192.168.1.25
+192.168.1.30
+192.168.1.42
+
+
+Display the actual fields returned by the API.
+
+
+============================================================
+PART 13 — NETWORK FLOW TABLE
+============================================================
+
+Connect:
+
+GET /api/logs
+
+
+Replace any mock/hardcoded flow data with real API data.
+
+Table should display available fields such as:
+
+- Timestamp
+- Source IP
+- Destination IP
+- Source Port
+- Destination Port
+- Protocol
+- Flow Duration
+- Packets/sec
+- Bytes/sec
+
+
+Use backend pagination.
+
+Do NOT retrieve an unnecessarily large number of documents
+and paginate only in the browser.
+
+
+Frontend pagination:
+
+Page 1
+Page 2
+Page 3
+...
+
+
+should correspond to backend:
+
+skip
+limit
+
+
+============================================================
+PART 14 — FLOW FILTERING
+============================================================
+
+If filtering controls already exist in the frontend, connect
+them to the backend API.
+
+Potential filters:
+
+- Protocol
+- Source IP
+- Destination IP
+
+
+Example:
+
+GET /api/logs?protocol=TCP
+
+
+Combined example:
+
+GET /api/logs?protocol=TCP&source_ip=192.168.1.25
+
+
+Do not implement filtering entirely on the frontend when
+backend filtering is already available.
+
+
+============================================================
+PART 15 — FLOW DETAILS
+============================================================
+
+Connect:
+
+GET /api/logs/{id}
+
+
+When the user selects a flow:
+
+Flow Table
+    ↓
+Select Flow
+    ↓
+GET /api/logs/{id}
+    ↓
+Flow Details Page/Panel
+
+
+Display:
+
+Connection information:
+
+- Source IP
+- Destination IP
+- Source Port
+- Destination Port
+- Protocol
+- Timestamp
+
+
+Display the 24 extracted features.
+
+The exact feature names must remain unchanged.
+
+FEATURES:
+
+Flow Duration
+Total Forward Packets
+Total Backward Packets
+Total Length of Forward Packets
+Total Length of Backward Packets
+Forward Packet Length Mean
+Backward Packet Length Mean
+Flow Bytes/second
+Flow Packets/second
+Flow IAT Mean
+Forward IAT Mean
+Backward IAT Mean
+Forward PSH Flags
+Backward PSH Flags
+Forward URG Flags
+SYN Flag Count
+ACK Flag Count
+RST Flag Count
+FIN Flag Count
+Average Packet Size
+Active Mean
+Idle Mean
+Destination Port
+Protocol
+
+
+Do not add:
+
+prediction
+
+confidence
+
+attack
+
+attack_type
+
+model
+
+SHAP
+
+or AI diagnosis fields.
+
+
+============================================================
+PART 16 — REAL-TIME / REFRESH STRATEGY
+============================================================
+
+The current project does NOT require WebSockets unless the
+existing frontend/backend already implements them.
+
+Use controlled polling where appropriate.
+
+For example:
+
+Dashboard statistics:
+poll periodically.
+
+Flow table:
+refresh periodically.
+
+Monitoring status:
+poll periodically if required.
+
+
+Avoid aggressive polling.
+
+Do not send requests multiple times per second unless
+specifically required.
+
+
+Suggested initial polling interval:
+
+3–5 seconds
+
+
+The polling interval should be configurable if possible.
+
+
+IMPORTANT:
+
+Do not create a complicated real-time architecture when
+simple polling is sufficient for the current project.
+
+
+============================================================
+PART 17 — LOADING STATES
+============================================================
+
+Every API-driven section should have a loading state.
+
+Examples:
+
+Loading interfaces...
+
+Loading statistics...
+
+Loading network flows...
+
+Loading traffic data...
+
+
+Do not show an empty dashboard while data is still loading.
+
+
+============================================================
+PART 18 — ERROR HANDLING
+============================================================
+
+Handle API failures gracefully.
+
+Examples:
+
+Backend unavailable:
+
+"Unable to connect to NetOpsAI backend."
+
+
+Interface discovery failure:
+
+"Unable to retrieve network interfaces."
+
+
+Start failure:
+
+"Unable to start network monitoring."
+
+
+Statistics failure:
+
+"Unable to load network statistics."
+
+
+Logs failure:
+
+"Unable to load network flows."
+
+
+Do not expose raw Axios errors directly to the user.
+
+
+============================================================
+PART 19 — EMPTY STATES
+============================================================
+
+Handle empty MongoDB/network conditions.
+
+Example:
+
+No network flows yet.
+
+Start monitoring and generate network traffic to populate
+the dashboard.
+
+
+Statistics:
+
+No traffic data available.
+
+
+Protocols:
+
+No protocol data available.
+
+
+Do not display misleading zero values when data simply has not
+been collected.
+
+
+============================================================
+PART 20 — FRONTEND ROUTING
+============================================================
+
+Inspect the existing routes.
+
+Ensure the main monitoring workflow is accessible.
+
+Potential structure:
+
+/dashboard
+
+/flows
+
+/flows/:id
+
+
+Do not create unnecessary pages if the frontend already has
+a suitable structure.
+
+
+============================================================
+PART 21 — CORS
+============================================================
+
+Verify backend CORS allows the actual frontend development
+origin.
+
+Development example:
+
+http://localhost:5173
+
+
+If the frontend runs on a different port, update the
+configuration through environment variables rather than
+hardcoding multiple origins unnecessarily.
+
+
+Do NOT weaken CORS by using "*" unless explicitly required.
+
+
+============================================================
+PART 22 — ENVIRONMENT CONFIGURATION
+============================================================
+
+Frontend:
+
+VITE_API_BASE_URL
+
+
+Backend:
+
+MongoDB configuration
+
+CORS configuration
+
+Other existing environment variables
+
+
+No secrets should be committed.
+
+Update:
+
+.env.example
+
+where required.
+
+
+============================================================
+PART 23 — COMPLETE USER WORKFLOW
+============================================================
+
+The following complete workflow MUST work:
+
+1. User opens NetOpsAI.
+
+2. React application loads.
+
+3. Frontend checks backend health.
+
+4. Frontend retrieves available interfaces.
+
+5. User selects an interface.
+
+6. Frontend retrieves monitoring status.
+
+7. User clicks:
+
+START MONITORING
+
+8. React sends:
+
+POST /api/network/start
+
+9. Backend starts Scapy background capture.
+
+10. Dashboard changes to RUNNING.
+
+11. Network traffic is generated.
+
+12. Scapy captures packets.
+
+13. Flow manager aggregates packets.
+
+14. Completed flows are converted into feature documents.
+
+15. MongoDB stores the documents.
+
+16. Dashboard retrieves:
+
+GET /api/stats/current
+
+GET /api/stats/traffic
+
+GET /api/stats/protocols
+
+GET /api/stats/top-sources
+
+GET /api/logs
+
+17. Dashboard displays real network data.
+
+18. User opens a flow.
+
+19. Frontend calls:
+
+GET /api/logs/{id}
+
+20. Complete flow information and 24 features are displayed.
+
+21. User clicks:
+
+STOP MONITORING
+
+22. Frontend calls:
+
+POST /api/network/stop
+
+23. Backend stops Scapy.
+
+24. Dashboard returns to STOPPED.
+
+
+============================================================
+PART 24 — NO MOCK DATA
+============================================================
+
+Remove or disable mock data from the production dashboard.
+
+The dashboard must use actual backend responses.
+
+If mock data is required for UI development, ensure it is
+clearly isolated and does not execute in the normal
+development/production workflow.
+
+
+============================================================
+PART 25 — TESTING
+============================================================
+
+Perform frontend tests where the existing project supports
+them.
+
+At minimum perform manual end-to-end testing.
+
+TEST 1 — Backend connectivity
+
+Open frontend.
+
+Verify backend health.
+
+------------------------------------------------------------
+
+TEST 2 — Interface discovery
+
+Verify real interfaces appear.
+
+------------------------------------------------------------
+
+TEST 3 — Start monitoring
+
+Select interface.
+
+Click Start.
+
+Verify:
+
+Backend:
+RUNNING
+
+Frontend:
+RUNNING
+
+------------------------------------------------------------
+
+TEST 4 — Generate traffic
+
+Use normal network activity:
+
+- Browser
+- ping
+- DNS lookup
+- normal web requests
+
+Verify flow documents appear in MongoDB.
+
+------------------------------------------------------------
+
+TEST 5 — Dashboard statistics
+
+Verify dashboard values correspond to backend API responses.
+
+------------------------------------------------------------
+
+TEST 6 — Flow table
+
+Verify real flows appear.
+
+------------------------------------------------------------
+
+TEST 7 — Pagination
+
+Move between pages.
+
+Verify backend pagination works.
+
+------------------------------------------------------------
+
+TEST 8 — Filtering
+
+Filter by protocol/source/destination.
+
+Verify results change correctly.
+
+------------------------------------------------------------
+
+TEST 9 — Flow details
+
+Select a flow.
+
+Verify:
+
+GET /api/logs/{id}
+
+returns and displays the correct flow.
+
+------------------------------------------------------------
+
+TEST 10 — Stop monitoring
+
+Click Stop.
+
+Verify:
+
+Backend = STOPPED
+
+Frontend = STOPPED
+
+
+============================================================
+PART 26 — ERROR TESTING
+============================================================
+
+Test:
+
+1. Start frontend while backend is stopped.
+2. Stop backend while frontend is open.
+3. Attempt to start monitoring without selecting an interface.
+4. Select an invalid interface if possible.
+5. Attempt to load logs with an empty database.
+6. Attempt to access a non-existent flow.
+7. Disconnect MongoDB if safely testable.
+
+
+The frontend must fail gracefully.
+
+
+============================================================
+PART 27 — PERFORMANCE
+============================================================
+
+Ensure:
+
+- React does not continuously re-render unnecessarily.
+- API polling is controlled.
+- Large flow tables are paginated.
+- Charts do not receive unnecessarily huge datasets.
+- Axios requests are not duplicated unnecessarily.
+- Components are reasonably modular.
+- Backend remains responsive during Scapy capture.
+
+
+Do not introduce complex state-management libraries unless
+actually required.
+
+
+============================================================
+PART 28 — SECURITY
+============================================================
+
+Verify:
+
+- No backend credentials are present in frontend code.
+- No MongoDB URI is exposed to React.
+- Only VITE_API_BASE_URL is exposed to the frontend.
+- No secrets are committed.
+- CORS is configured correctly.
+- API input validation remains active.
+
+
+============================================================
+PART 29 — FINAL UI REQUIREMENTS
+============================================================
+
+The final dashboard should clearly communicate:
+
+------------------------------------------------------------
+NETOPSAI
+Network Monitoring Dashboard
+------------------------------------------------------------
+
+Monitoring Status:
+
+● RUNNING / ● STOPPED
+
+
+Network Interface:
+
+[ selected interface ]
+
+
+Controls:
+
+[ START MONITORING ] [ STOP MONITORING ]
+
+
+Overview:
+
+[ Packets/sec ]
+[ Bytes/sec ]
+[ Active Flows ]
+[ Unique Sources ]
+
+
+Traffic:
+
+[ Traffic chart ]
+
+
+Protocols:
+
+[ Protocol distribution ]
+
+
+Top Sources:
+
+[ Top source table/chart ]
+
+
+Recent Flows:
+
+[ Flow table ]
+
+
+Selecting a flow:
+
+[ Flow details + 24 features ]
+
+
+The exact visual layout should follow the already completed
+frontend design.
+
+
+============================================================
+PART 30 — FINAL VERIFICATION
+============================================================
+
+Before declaring Phase 5 complete:
+
+BACKEND
+
+[ ] Backend starts successfully.
+
+[ ] MongoDB connects.
+
+[ ] Scapy starts correctly.
+
+[ ] Scapy stops correctly.
+
+[ ] Existing backend tests pass.
+
+[ ] All existing API endpoints continue working.
+
+
+FRONTEND
+
+[ ] React starts successfully.
+
+[ ] Frontend connects to backend.
+
+[ ] Interface discovery works.
+
+[ ] Monitoring status works.
+
+[ ] Start monitoring works.
+
+[ ] Stop monitoring works.
+
+[ ] Statistics load.
+
+[ ] Traffic chart loads.
+
+[ ] Protocol statistics load.
+
+[ ] Top sources load.
+
+[ ] Flow table loads.
+
+[ ] Pagination works.
+
+[ ] Filtering works.
+
+[ ] Flow details work.
+
+
+DATABASE
+
+[ ] Real network traffic creates flow documents.
+
+[ ] Documents contain the required metadata.
+
+[ ] Documents contain all 24 ML-ready features.
+
+[ ] MongoDB persistence is verified.
+
+
+INTEGRATION
+
+[ ] Frontend → FastAPI communication works.
+
+[ ] FastAPI → Scapy communication works.
+
+[ ] Scapy → Flow Manager works.
+
+[ ] Flow Manager → MongoDB works.
+
+[ ] MongoDB → FastAPI works.
+
+[ ] FastAPI → React works.
+
+[ ] Complete end-to-end workflow works.
+
+
+============================================================
+PHASE 5 ACCEPTANCE CRITERIA
+============================================================
+
+Phase 5 is COMPLETE only when the following complete workflow
+works successfully:
+
+USER
+ ↓
+REACT
+ ↓
+FASTAPI
+ ↓
+SCAPY
+ ↓
+FLOW AGGREGATION
+ ↓
+24 FEATURE EXTRACTION
+ ↓
+MONGODB
+ ↓
+FASTAPI ANALYTICS
+ ↓
+REACT DASHBOARD
+
+
+The user must be able to monitor real network traffic from the
+frontend and observe the resulting flow information and
+statistics through the dashboard.
+
+
+============================================================
+FUTURE SCOPE — DO NOT IMPLEMENT
+============================================================
+
+After Phase 5, the project will be ready for future intelligent
+extensions.
+
+FUTURE PHASE:
+
+MongoDB 24 Features
+        ↓
+     XGBoost
+        ↓
+Attack Detection
+        ↓
+     Alert
+        ↓
+User clicks Diagnose
+        ↓
+   Agentic AI
+        ↓
+MongoDB Logs + Network Data
+        +
+Diagnostic Tools
+        ↓
+Diagnosis / Recommendation
+
+
+Potential diagnostic tools:
+
+- Ping
+- Traceroute
+- DNS lookup
+- Port connectivity checks
+- Firewall status
+- Netstat
+- Interface information
+- Routing table
+- Process information
+- Service status
+
+
+DO NOT IMPLEMENT ANY OF THESE AI FEATURES IN PHASE 5.
+
+
+============================================================
+CODING AGENT INSTRUCTIONS
+============================================================
+
+1. Read the entire description.txt before making changes.
+
+2. Inspect the existing frontend before modifying it.
+
+3. Inspect the existing backend before modifying it.
+
+4. Do not redesign the architecture.
+
+5. Do not rename existing API endpoints.
+
+6. Do not change API response formats unless absolutely
+   necessary.
+
+7. Do not modify the 24 ML feature names.
+
+8. Do not introduce XGBoost.
+
+9. Do not introduce LLMs.
+
+10. Do not introduce Agentic AI.
+
+11. Do not introduce SHAP.
+
+12. Do not introduce automated remediation.
+
+13. Do not add unnecessary dependencies.
+
+14. Reuse existing frontend components wherever possible.
+
+15. Centralize API communication.
+
+16. Use environment variables for the backend URL.
+
+17. Do not hardcode secrets.
+
+18. Keep frontend and backend responsibilities separate.
+
+19. Do not put MongoDB logic in the frontend.
+
+20. Do not expose MongoDB credentials to the frontend.
+
+21. Do not put Scapy logic in React.
+
+22. Do not make frontend polling excessively aggressive.
+
+23. Preserve existing backend functionality.
+
+24. Run the existing backend test suite after integration.
+
+25. Perform the complete manual end-to-end test.
+
+26. Fix integration issues rather than redesigning working
+    components.
+
+27. Document any necessary integration changes.
+
+28. Do NOT automatically proceed to future AI implementation.
+
+STOP after Phase 5 is completely integrated and verified.
+
+
+============================================================
+PHASE 5 FINAL DELIVERABLE
+============================================================
+
+A fully integrated NetOpsAI application:
+
+                NETOPSAI
+                   |
+          +--------+--------+
+          |                 |
+       FRONTEND          BACKEND
+          |                 |
+        React             FastAPI
+          |                 |
+          |              Scapy
+          |                 |
+          |          Flow Processing
+          |                 |
+          |          Feature Extraction
+          |                 |
+          |              MongoDB
+          |                 |
+          +------ REST -----+
+                   |
+                Dashboard
+
+
+The application must successfully capture real network traffic,
+process it into flows, store the 24 required ML-ready features
+in MongoDB, expose analytics through FastAPI, and display the
+results through the React frontend.
+
+
+============================================================
+END OF PHASE 5
+============================================================

@@ -6,7 +6,7 @@ import { useMonitoring } from "../context/MonitoringContext";
 import StatCard from "../components/StatCard";
 import TrafficTable from "../components/TrafficTable";
 import FlowModal from "../components/FlowModal";
-import { TrafficChart, ProtocolChart, TopSources } from "../components/Charts";
+import { TrafficChart, ProtocolChart, TopSources, getProtocolColor } from "../components/Charts";
 import { LoadingState } from "../components/State";
 import { formatBytes } from "../utils/format";
 
@@ -26,7 +26,7 @@ export default function Dashboard() {
     </div>
     <div className="section-grid">
       <section className="panel wide"><div className="panel-head"><div><span className="eyebrow">TRAFFIC ACTIVITY</span><h2>Packet throughput</h2></div><span className="live-mini"><i/> LIVE · 20s</span></div><TrafficChart data={traffic}/></section>
-      <section className="panel"><div className="panel-head"><div><span className="eyebrow">PROTOCOL MIX</span><h2>Distribution</h2></div></div><div className="chart-with-legend"><ProtocolChart data={protocols}/><div className="legend">{Object.entries(protocols).map(([k,v])=><span key={k}><i className={`legend-dot ${k.toLowerCase()}`}/>{k}<b>{v}%</b></span>)}</div></div></section>
+      <section className="panel"><div className="panel-head"><div><span className="eyebrow">PROTOCOL MIX</span><h2>Distribution</h2></div></div><div className="chart-with-legend"><ProtocolChart data={protocols}/><div className="legend">{Object.entries(protocols).map(([k,v], i)=><span key={k}><i className="legend-dot" style={{background: getProtocolColor(k, i)}}/>{k}<b>{v}%</b></span>)}</div></div></section>
       <section className="panel"><div className="panel-head"><div><span className="eyebrow">TOP SOURCES</span><h2>Most active IPs</h2></div></div><TopSources data={sources}/></section>
       <section className="panel wide"><div className="panel-head"><div><span className="eyebrow">LATEST FLOWS</span><h2>Recent network activity</h2></div><a href="/live-traffic" className="text-link">View live traffic →</a></div><TrafficTable logs={logs} onSelect={setSelected}/></section>
     </div>
