@@ -1,0 +1,55 @@
+{
+  "model_type": "XGBClassifier",
+  "dataset": "CICIDS2017 Wednesday-workingHours",
+  "target_mapping": {
+    "BENIGN": 0,
+    "all_other_labels": 1
+  },
+  "features": [
+    "Destination Port",
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Total Length of Bwd Packets",
+    "Fwd Packet Length Mean",
+    "Bwd Packet Length Mean",
+    "Flow Bytes/s",
+    "Flow Packets/s",
+    "Flow IAT Mean",
+    "Fwd IAT Mean",
+    "Bwd IAT Mean",
+    "Fwd PSH Flags",
+    "Bwd PSH Flags",
+    "Fwd URG Flags",
+    "SYN Flag Count",
+    "ACK Flag Count",
+    "RST Flag Count",
+    "FIN Flag Count",
+    "Average Packet Size",
+    "Active Mean",
+    "Idle Mean"
+  ],
+  "time_features_converted_from_microseconds_to_seconds": [
+    "Flow Duration",
+    "Flow IAT Mean",
+    "Fwd IAT Mean",
+    "Bwd IAT Mean",
+    "Active Mean",
+    "Idle Mean"
+  ],
+  "invalid_negative_values": "Replaced with missing values",
+  "infinite_values": "Replaced with missing values",
+  "imputation": "Median fitted on training data",
+  "random_state": 42,
+  "train_rows": 554162,
+  "test_rows": 138541,
+  "metrics": {
+    "accuracy": 0.9986430009888769,
+    "precision_attack": 0.9969990720814988,
+    "recall_attack": 0.9992876224398931,
+    "f1_attack": 0.9981420354594509,
+    "false_positive_rate": 0.0017271549667068154
+  },
+  "warning": "Benchmark prototype only. Validate feature semantics and performance on NetOpsAI live flows before deployment."
+}

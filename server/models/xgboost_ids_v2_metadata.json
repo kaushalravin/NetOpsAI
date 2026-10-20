@@ -1,0 +1,64 @@
+{
+  "model_version": "v2",
+  "dataset_files": [
+    "Wednesday-workingHours.pcap_ISCX.csv",
+    "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv"
+  ],
+  "features": [
+    "Destination Port",
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Total Length of Bwd Packets",
+    "Fwd Packet Length Mean",
+    "Bwd Packet Length Mean",
+    "Flow Bytes/s",
+    "Flow Packets/s",
+    "Flow IAT Mean",
+    "Fwd IAT Mean",
+    "Bwd IAT Mean",
+    "Fwd PSH Flags",
+    "Bwd PSH Flags",
+    "Fwd URG Flags",
+    "SYN Flag Count",
+    "ACK Flag Count",
+    "RST Flag Count",
+    "FIN Flag Count",
+    "Average Packet Size",
+    "Active Mean",
+    "Idle Mean"
+  ],
+  "time_features_converted_from_microseconds_to_seconds": [
+    "Flow Duration",
+    "Flow IAT Mean",
+    "Fwd IAT Mean",
+    "Bwd IAT Mean",
+    "Active Mean",
+    "Idle Mean"
+  ],
+  "target_mapping": {
+    "BENIGN": 0,
+    "all_other_labels": 1
+  },
+  "invalid_values": "Negative values and infinities replaced with missing values",
+  "imputation": "Median fitted on training split",
+  "split": "Stratified random 80/20 across both files",
+  "random_state": 42,
+  "train_rows": 690455,
+  "test_rows": 172614,
+  "metrics": {
+    "accuracy": 0.9964081708320298,
+    "attack_precision": 0.9963133822253766,
+    "attack_recall": 0.991504806749068,
+    "attack_f1": 0.9939032784628395,
+    "false_positive_rate": 0.0015372726973792378
+  },
+  "confusion_matrix": {
+    "true_benign": 121457,
+    "false_positive": 187,
+    "false_negative": 433,
+    "true_attack": 50537
+  },
+  "limitation": "Random split can mix source-day traffic between train and test. Not evidence of independent-day or live-network generalization."
+}

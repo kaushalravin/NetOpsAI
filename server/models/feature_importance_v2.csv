@@ -1,0 +1,24 @@
+feature,importance
+Bwd Packet Length Mean,0.35173386
+Average Packet Size,0.23763554
+Destination Port,0.13317959
+Total Length of Bwd Packets,0.058970097
+Fwd Packet Length Mean,0.055048916
+Total Backward Packets,0.034022976
+FIN Flag Count,0.026253594
+Flow IAT Mean,0.02359829
+Total Length of Fwd Packets,0.013309839
+Active Mean,0.010724685
+SYN Flag Count,0.008699453
+Idle Mean,0.008404007
+Flow Packets/s,0.007251569
+Flow Duration,0.0065975958
+Fwd PSH Flags,0.0065600346
+Flow Bytes/s,0.00604018
+Fwd IAT Mean,0.0048282207
+Total Fwd Packets,0.0033132287
+ACK Flag Count,0.0026409898
+Bwd IAT Mean,0.0011873748
+Bwd PSH Flags,0.0
+RST Flag Count,0.0
+Fwd URG Flags,0.0

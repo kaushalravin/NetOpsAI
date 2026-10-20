@@ -79,15 +79,20 @@ class FlowState:
 
 class FlowManager:
     def __init__(self):
-        self.active_flows: Dict[Tuple[str, str, int, int, str], FlowState] = {}
+        self.active_flows: Dict[Tuple[Tuple[str, int], Tuple[str, int], str], FlowState] = {}
         self.lock = threading.Lock()
         self.interface: str = "loopback"
 
-    def get_canonical_key(self, src_ip: str, dst_ip: str, src_port: int, dst_port: int, protocol: str) -> Tuple[str, str, int, int, str]:
-        """Normalizes source/destination IPs and ports to create a unique bidirectional key."""
-        sorted_ips = sorted([src_ip, dst_ip])
-        sorted_ports = sorted([src_port, dst_port])
-        return (sorted_ips[0], sorted_ips[1], sorted_ports[0], sorted_ports[1], protocol)
+    
+
+    def get_canonical_key(self,src_ip: str,dst_ip: str,src_port: int,dst_port: int,protocol: str,) -> Tuple[Tuple[str, int], Tuple[str, int], str]:
+        """Create a bidirectional key while preserving IP-port pairings."""
+        source = (src_ip, src_port)
+        destination = (dst_ip, dst_port)
+        first, second = sorted((source, destination))
+        return (first, second, protocol)
+
+
 
     def add_packet(self, packet, interface: str) -> None:
         """Processes a single captured Scapy packet."""
@@ -164,7 +169,7 @@ class FlowManager:
         except Exception as e:
             logger.error(f"Error processing packet in FlowManager: {e}")
 
-    def finalize_flow(self, flow_key: Tuple[str, str, int, int, str]) -> None:
+    def finalize_flow(self,flow_key: Tuple[Tuple[str, int], Tuple[str, int], str],) -> None:
         """Calculates features, inserts document into MongoDB, and cleans up active state."""
         with self.lock:
             flow_state = self.active_flows.pop(flow_key, None)
