@@ -1,7 +1,13 @@
-import { X, Activity, ArrowDownToLine, ArrowUpFromLine, Clock3, Hash, Network, Server } from "lucide-react";
+import React, { useState } from 'react';
+import { X, Activity, ArrowDownToLine, ArrowUpFromLine, Clock3, Hash, Network, Server, Cpu } from "lucide-react";
 import { formatBytes, formatTime } from "../utils/format";
+import { diagnosisService } from "../services/diagnosisService";
+import DiagnosisModal from "./DiagnosisModal";
 
 export default function FlowModal({ log, onClose }) {
+  const [isDiagnosing, setIsDiagnosing] = useState(false);
+  const [diagnosisResult, setDiagnosisResult] = useState(null);
+  
   if (!log) return null;
   
   const packets = log.total_forward_packets + log.total_backward_packets || 0;
@@ -45,9 +51,39 @@ export default function FlowModal({ log, onClose }) {
     ["Protocol", log.protocol]
   ];
 
+  const handleDiagnose = async () => {
+    try {
+      setIsDiagnosing(true);
+      const result = await diagnosisService.runDiagnosis(log.id);
+      setDiagnosisResult(result);
+    } catch (error) {
+      console.error("Diagnosis failed", error);
+      alert("Failed to run diagnosis. Check console for details.");
+    } finally {
+      setIsDiagnosing(false);
+    }
+  };
+
   return <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
     <div className="modal" style={{ maxWidth: '800px', width: '90%' }}>
-      <div className="modal-head"><div><span className="eyebrow">FLOW DETAILS</span><h2>Network Flow</h2></div><button className="icon-btn" onClick={onClose}><X size={18}/></button></div>
+      <div className="modal-head">
+        <div>
+          <span className="eyebrow">FLOW DETAILS</span>
+          <h2>Network Flow</h2>
+        </div>
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <button 
+            className="btn primary" 
+            onClick={handleDiagnose} 
+            disabled={isDiagnosing}
+            style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'var(--primary)', color: 'white', padding: '6px 12px', borderRadius: '4px', border: 'none', cursor: isDiagnosing ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}
+          >
+            <Cpu size={16} />
+            {isDiagnosing ? 'Diagnosing...' : 'Diagnose with AI'}
+          </button>
+          <button className="icon-btn" onClick={onClose}><X size={18}/></button>
+        </div>
+      </div>
       <div className="flow-grid">{items.map(([label, value, Icon]) => <div className="flow-item" key={label}><Icon size={15}/><span>{label}</span><code>{value}</code></div>)}</div>
       
       <div style={{ marginTop: '20px' }}>
@@ -67,5 +103,12 @@ export default function FlowModal({ log, onClose }) {
       <div className="flags" style={{ marginTop: '20px' }}><span className="eyebrow">TCP FLAGS</span><div><b>SYN <em>{log.syn_flag_count ?? 0}</em></b><b>ACK <em>{log.ack_flag_count ?? 0}</em></b><b>FIN <em>{log.fin_flag_count ?? 0}</em></b><b className="critical">RST <em>{log.rst_flag_count ?? 0}</em></b></div></div>
       <div className="modal-foot"><span>Captured {formatTime(log.timestamp)}</span><button className="btn secondary" onClick={onClose}>Close</button></div>
     </div>
+    
+    {diagnosisResult && (
+      <DiagnosisModal 
+        diagnosis={diagnosisResult} 
+        onClose={() => setDiagnosisResult(null)} 
+      />
+    )}
   </div>;
 }

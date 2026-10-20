@@ -10,6 +10,7 @@ class MongoDB:
         self.client = None
         self.db = None
         self.logs_collection = None
+        self.diagnosis_collection = None
 
     def connect(self):
         try:
@@ -19,6 +20,7 @@ class MongoDB:
             self.client.admin.command('ping')
             self.db = self.client[settings.MONGODB_DATABASE]
             self.logs_collection = self.db[settings.MONGODB_COLLECTION]
+            self.diagnosis_collection = self.db[settings.MONGODB_DIAGNOSIS_COLLECTION]
             logger.info("Connected to MongoDB successfully.")
             self.create_indexes()
         except ConnectionFailure as e:
@@ -28,14 +30,23 @@ class MongoDB:
     def create_indexes(self):
         if self.logs_collection is not None:
             try:
-                # Create standard indexes
+                # Create standard indexes on logs
                 self.logs_collection.create_index("timestamp")
                 self.logs_collection.create_index("source_ip")
                 self.logs_collection.create_index("destination_ip")
                 self.logs_collection.create_index("protocol")
-                logger.info("MongoDB indexes created successfully.")
+                logger.info("MongoDB logs indexes created successfully.")
             except Exception as e:
-                logger.error(f"Failed to create MongoDB indexes: {e}")
+                logger.error(f"Failed to create logs indexes: {e}")
+
+        if self.diagnosis_collection is not None:
+            try:
+                # Create standard indexes on diagnosis_results
+                self.diagnosis_collection.create_index("diagnosis_id", unique=True)
+                self.diagnosis_collection.create_index("created_at")
+                logger.info("MongoDB diagnosis indexes created successfully.")
+            except Exception as e:
+                logger.error(f"Failed to create diagnosis indexes: {e}")
 
     def close(self):
         if self.client:

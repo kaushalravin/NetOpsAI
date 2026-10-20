@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.database.mongodb import db_client
-from app.api.routes import network, logs, stats
+from app.api.routes import network, logs, stats, diagnosis
 
 # Configure logging
 logging.basicConfig(
@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI):
     db_client.close()
 
 app = FastAPI(
-    title="NetSage Backend",
+    title="NetOpsAI Backend",
     description="Network Monitoring, Intrusion Detection, and Agentic Troubleshooting Backend",
     version="1.0.0",
     lifespan=lifespan
@@ -47,6 +47,7 @@ app.add_middleware(
 app.include_router(network.router, prefix="/api")
 app.include_router(logs.router, prefix="/api")
 app.include_router(stats.router, prefix="/api")
+app.include_router(diagnosis.router, prefix="/api")
 
 @app.get("/health", tags=["Health"])
 def health_check():
