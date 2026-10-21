@@ -34,6 +34,10 @@ class FlowBase(BaseModel):
     average_packet_size: float
     active_mean: float
     idle_mean: float
+    ids_prediction: str = "UNAVAILABLE"
+    ids_attack_probability: Optional[float] = None
+    ids_threshold: float = 0.25
+    ids_model_version: str = "v3_grouped"
 
 class FlowResponse(FlowBase):
     id: str

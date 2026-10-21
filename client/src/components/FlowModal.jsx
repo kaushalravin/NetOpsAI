@@ -85,7 +85,54 @@ export default function FlowModal({ log, onClose }) {
         </div>
       </div>
       <div className="flow-grid">{items.map(([label, value, Icon]) => <div className="flow-item" key={label}><Icon size={15}/><span>{label}</span><code>{value}</code></div>)}</div>
-      
+      <div
+  style={{
+    marginTop: "16px",
+    padding: "14px",
+    border: "1px solid var(--border)",
+    borderRadius: "8px",
+    background: "var(--surface)",
+  }}
+>
+  <span className="eyebrow">MACHINE LEARNING IDS</span>
+
+  <div
+    style={{
+      display: "flex",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: "12px",
+      marginTop: "10px",
+    }}
+  >
+    <strong>
+      Verdict: {log.ids_prediction || "UNAVAILABLE"}
+    </strong>
+
+    <span>
+      Attack probability:{" "}
+      {Number.isFinite(log.ids_attack_probability)
+        ? `${(log.ids_attack_probability * 100).toFixed(4)}%`
+        : "N/A"}
+    </span>
+
+    <span>
+      Threshold:{" "}
+      {Number.isFinite(log.ids_threshold)
+        ? log.ids_threshold
+        : "N/A"}
+    </span>
+
+    <span>
+      Model: {log.ids_model_version || "Unknown"}
+    </span>
+  </div>
+
+  <p style={{ marginBottom: 0, fontSize: "12px", color: "var(--text-muted)" }}>
+    This is a flow-level model prediction, not proof of malicious activity.
+    An unavailable result means inference did not provide a usable verdict.
+  </p>
+</div>
       <div style={{ marginTop: '20px' }}>
         <span className="eyebrow">ML FEATURES (24)</span>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '8px', marginTop: '10px' }}>

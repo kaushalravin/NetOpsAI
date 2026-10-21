@@ -6,6 +6,7 @@ from app.core.config import settings
 from app.database.repositories.flow_repository import flow_repository
 from app.services.feature_extractor import feature_extractor
 from scapy.all import IP, IPv6, TCP, UDP, ICMP, ARP
+from app.services.ids_inference import ids_inference
 
 logger = logging.getLogger(__name__)
 
@@ -34,11 +35,13 @@ class FlowState:
 
         self.destination_port = destination_port
         self.last_seen = time.time()
+        self.close_seen_at = None
 
+    
     def add_packet(self, packet, direction: str, length: int) -> bool:
-        """Adds a packet to flow state. Returns True if flow should terminate (FIN/RST)."""
+        """Record a packet and mark TCP flows that are closing."""
         self.last_seen = time.time()
-        pkt_time = float(packet.time) if hasattr(packet, 'time') else time.time()
+        pkt_time = float(packet.time) if hasattr(packet, "time") else time.time()
 
         if direction == "FORWARD":
             self.fwd_timestamps.append(pkt_time)
@@ -47,37 +50,37 @@ class FlowState:
             self.bwd_timestamps.append(pkt_time)
             self.bwd_lengths.append(length)
 
-        # Handle TCP Flags
-        should_terminate = False
         if packet.haslayer(TCP):
             flags = packet[TCP].flags
-            
-            # Count individual flags
-            if flags & 0x02: # SYN
-                self.syn_flag_count += 1
-            if flags & 0x10: # ACK
-                self.ack_flag_count += 1
-            if flags & 0x04: # RST
-                self.rst_flag_count += 1
-                should_terminate = True
-            if flags & 0x01: # FIN
-                self.fin_flag_count += 1
-                should_terminate = True
 
-            # Direction-specific flags
-            if flags & 0x08: # PSH
+            if flags & 0x02:  # SYN
+                self.syn_flag_count += 1
+            if flags & 0x10:  # ACK
+                self.ack_flag_count += 1
+            if flags & 0x04:  # RST
+                self.rst_flag_count += 1
+                self.close_seen_at = time.time()
+            if flags & 0x01:  # FIN
+                self.fin_flag_count += 1
+                self.close_seen_at = time.time()
+
+            if flags & 0x08:  # PSH
                 if direction == "FORWARD":
                     self.fwd_psh_flags += 1
                 else:
                     self.bwd_psh_flags += 1
-            if flags & 0x20: # URG
-                if direction == "FORWARD":
-                    self.fwd_urg_flags += 1
 
-        return should_terminate
+            if flags & 0x20 and direction == "FORWARD":  # URG
+                self.fwd_urg_flags += 1
+
+        # Do not immediately finalize on FIN/RST.
+        # The expiry checker will finalize closing flows after a grace period.
+        return False
+
 
 
 class FlowManager:
+    TCP_CLOSE_GRACE_SECONDS = 1.0
     def __init__(self):
         self.active_flows: Dict[Tuple[Tuple[str, int], Tuple[str, int], str], FlowState] = {}
         self.lock = threading.Lock()
@@ -169,8 +172,12 @@ class FlowManager:
         except Exception as e:
             logger.error(f"Error processing packet in FlowManager: {e}")
 
-    def finalize_flow(self,flow_key: Tuple[Tuple[str, int], Tuple[str, int], str],) -> None:
-        """Calculates features, inserts document into MongoDB, and cleans up active state."""
+   
+    def finalize_flow(
+        self,
+        flow_key: Tuple[Tuple[str, int], Tuple[str, int], str],
+    ) -> None:
+        """Extract features, predict with IDS, and persist the flow."""
         with self.lock:
             flow_state = self.active_flows.pop(flow_key, None)
 
@@ -178,10 +185,45 @@ class FlowManager:
             return
 
         try:
-            # Extract ML features
             features = feature_extractor.extract_features(flow_state)
-            
-            # Form final MongoDB network log document
+            logger.info(
+                "IDS FEATURE DEBUG | protocol=%s | src_port=%s | dst_port=%s | features=%s",
+                flow_state.protocol,
+                flow_state.original_source_port,
+                flow_state.original_destination_port,
+                features,
+            )
+
+            # Keep logging operational even if IDS inference fails.
+            ids_result = {
+                "ids_prediction": "UNAVAILABLE",
+                "ids_attack_probability": None,
+                "ids_threshold": 0.25,
+                "ids_model_version": "v3_grouped",
+            }
+
+            try:
+                ids_result = {
+                    "ids_prediction": "UNAVAILABLE",
+                    "ids_attack_probability": None,
+                    "ids_threshold": 0.25,
+                    "ids_model_version": "v3_grouped",
+                }
+                ids_result.update(ids_inference.predict(features))
+                # Normalize result keys for MongoDB/API consumers.
+                ids_result = {
+                    "ids_prediction": ids_result["prediction"],
+                    "ids_attack_probability": ids_result["attack_probability"],
+                    "ids_threshold": ids_result["threshold"],
+                    "ids_model_version": ids_result["model_version"],
+                }
+            except Exception:
+                logger.exception(
+                    "IDS inference failed for flow %s -> %s",
+                    flow_state.original_source_ip,
+                    flow_state.original_destination_ip,
+                )
+
             log_doc = {
                 "timestamp": datetime_iso_now(),
                 "interface": flow_state.interface,
@@ -190,29 +232,45 @@ class FlowManager:
                 "source_port": int(flow_state.original_source_port),
                 "destination_port": int(flow_state.original_destination_port),
                 "protocol": flow_state.protocol,
-                **features
+                **features,
+                **ids_result,
             }
 
-            # Persist to database
             flow_repository.insert(log_doc)
-            logger.info(f"Persisted aggregated flow to MongoDB: {flow_state.original_source_ip} -> {flow_state.original_destination_ip}")
-        except Exception as e:
-            logger.error(f"Failed to persist finalized flow: {e}")
+            logger.info(
+                "Persisted flow %s -> %s; IDS=%s",
+                flow_state.original_source_ip,
+                flow_state.original_destination_ip,
+                ids_result["ids_prediction"],
+            )
+
+        except Exception:
+            logger.exception("Failed to persist finalized flow")
+
+
 
     def check_expired_flows(self) -> None:
-        """Scan active flows and finalize any that have exceeded the timeout limit."""
+        """Finalize idle flows and TCP flows that have finished closing."""
         expired_keys = []
         now = time.time()
         timeout = settings.FLOW_TIMEOUT_SECONDS
 
         with self.lock:
             for key, flow in self.active_flows.items():
-                if now - flow.last_seen > timeout:
+                idle_expired = now - flow.last_seen > timeout
+
+                close_expired = (
+                    flow.close_seen_at is not None
+                    and now - flow.close_seen_at >= self.TCP_CLOSE_GRACE_SECONDS
+                )
+
+                if idle_expired or close_expired:
                     expired_keys.append(key)
 
         for key in expired_keys:
-            logger.info(f"Finalizing timed-out flow: {key}")
+            logger.info("Finalizing expired flow: %s", key)
             self.finalize_flow(key)
+
 
     def finalize_all(self) -> None:
         """Force finalize all remaining active flows (e.g. when monitoring stops)."""

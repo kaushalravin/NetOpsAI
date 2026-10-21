@@ -300,16 +300,56 @@ def finalize_diagnosis_node(state: DiagnosisState) -> Dict[str, Any]:
     query = state.get("user_query")
 
     # Add flow observations into evidence if available
+   
+    # Add flow observations and persisted IDS evidence.
+    ids_prediction = str(
+        network_ctx.get("ids_prediction", "UNAVAILABLE")
+    ).upper()
+    ids_probability = network_ctx.get("ids_attack_probability")
+    ids_threshold = network_ctx.get("ids_threshold", 0.25)
+    ids_model_version = network_ctx.get("ids_model_version", "unknown")
+
+    if ids_prediction not in {"ATTACK", "BENIGN", "UNAVAILABLE"}:
+        ids_prediction = "UNAVAILABLE"
+
     if network_ctx:
         duration = network_ctx.get("flow_duration", 0)
-        tot_pkts = (network_ctx.get("total_forward_packets", 0) + network_ctx.get("total_backward_packets", 0))
+        total_packets = (
+            (network_ctx.get("total_forward_packets") or 0)
+            + (network_ctx.get("total_backward_packets") or 0)
+        )
         bytes_sec = network_ctx.get("flow_bytes_per_second", 0)
         iat_mean = network_ctx.get("flow_iat_mean", 0)
-        proto = network_ctx.get("protocol", "TCP")
-        src_ip = network_ctx.get("source_ip", "")
-        dst_ip = network_ctx.get("destination_ip", "")
+        protocol = network_ctx.get("protocol", "Unknown")
+        source_ip = network_ctx.get("source_ip", "")
+        destination_ip = network_ctx.get("destination_ip", "")
 
-        evidence.insert(0, f"Observed {proto} flow {src_ip} -> {dst_ip} with {tot_pkts} packets over {duration}s ({bytes_sec} B/s, mean IAT: {iat_mean}s).")
+        evidence.insert(
+            0,
+            f"Observed {protocol} flow {source_ip} -> {destination_ip}: "
+            f"{total_packets} packets, duration {duration}s, "
+            f"{bytes_sec} B/s, mean IAT {iat_mean}s."
+        )
+
+        if ids_prediction == "UNAVAILABLE":
+            evidence.insert(
+                0,
+                "ML IDS observation: no usable flow verdict is available. "
+                f"Model version recorded: {ids_model_version}."
+            )
+        else:
+            probability_text = (
+                f"{ids_probability:.4f}"
+                if isinstance(ids_probability, (int, float))
+                else "unavailable"
+            )
+            evidence.insert(
+                0,
+                f"ML IDS observation: {ids_prediction}; "
+                f"estimated attack probability={probability_text}; "
+                f"threshold={ids_threshold}; model={ids_model_version}. "
+                "This is a model prediction, not confirmation of an attack."
+            )
 
     # Determine severity and summary based on evidence
     ping_res = next((r.get("result") for r in tool_results if r.get("tool") == "ping_host"), None)
@@ -365,11 +405,35 @@ def finalize_diagnosis_node(state: DiagnosisState) -> Dict[str, Any]:
         recommendations.append("Check DNS server configuration in local network adapter.")
         recommendations.append("Verify upstream recursive DNS resolvers (e.g. 8.8.8.8, 1.1.1.1).")
 
-    elif not evidence or (len(tools_used) == 0 and not network_ctx):
+    
+    elif ids_prediction == "ATTACK":
+        severity = "MEDIUM"
+        confidence = 0.65
+        summary = (
+            "The ML intrusion detection model flagged this network flow "
+            "as suspicious. The prediction requires further validation "
+            "before malicious activity can be confirmed."
+        )
+        recommendations.append(
+            "Review the flow's endpoints, ports, packet statistics, "
+            "and surrounding traffic for corroborating indicators."
+        )
+        recommendations.append(
+            "Check related flows from the same source and investigate "
+            "repeated suspicious behavior before escalating."
+        )
+
+    elif ids_prediction == "UNAVAILABLE" and not tools_used and not network_ctx:
         severity = "UNKNOWN"
         confidence = 0.30
-        summary = "Insufficient evidence to determine network health. No active targets or diagnostic data were available."
-        recommendations.append("Provide a specific flow ID or target host for detailed diagnosis.")
+        summary = (
+            "Insufficient evidence: no flow context, usable ML verdict, "
+            "or diagnostic tool results were available."
+        )
+        recommendations.append(
+            "Provide a valid flow ID or target host and verify that "
+            "flow capture and ML inference are operational."
+        )
 
     else:
         # Healthy status

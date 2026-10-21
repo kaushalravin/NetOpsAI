@@ -1,0 +1,75 @@
+{
+  "model_version": "v3_grouped",
+  "dataset_files": [
+    "Monday-WorkingHours.pcap_ISCX.csv",
+    "Tuesday-WorkingHours.pcap_ISCX.csv",
+    "Wednesday-workingHours.pcap_ISCX.csv",
+    "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv",
+    "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv",
+    "Friday-WorkingHours-Morning.pcap_ISCX.csv",
+    "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv",
+    "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv"
+  ],
+  "features": [
+    "Destination Port",
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Total Length of Bwd Packets",
+    "Fwd Packet Length Mean",
+    "Bwd Packet Length Mean",
+    "Flow Bytes/s",
+    "Flow Packets/s",
+    "Flow IAT Mean",
+    "Fwd IAT Mean",
+    "Bwd IAT Mean",
+    "Fwd PSH Flags",
+    "Bwd PSH Flags",
+    "Fwd URG Flags",
+    "SYN Flag Count",
+    "ACK Flag Count",
+    "RST Flag Count",
+    "FIN Flag Count",
+    "Average Packet Size",
+    "Active Mean",
+    "Idle Mean"
+  ],
+  "time_features_converted_from_microseconds_to_seconds": [
+    "Flow Duration",
+    "Flow IAT Mean",
+    "Fwd IAT Mean",
+    "Bwd IAT Mean",
+    "Active Mean",
+    "Idle Mean"
+  ],
+  "target_mapping": {
+    "BENIGN": 0,
+    "all_other_labels": 1
+  },
+  "split_method": "Group-aware split using hashes of normalized feature vectors",
+  "split_fractions": {
+    "train": 0.7,
+    "validation": 0.15,
+    "test": 0.15
+  },
+  "group_count": 2415552,
+  "conflicting_feature_groups": 1446,
+  "train_rows": 1976341,
+  "validation_rows": 420054,
+  "test_rows": 434348,
+  "metrics": {
+    "accuracy": 0.9585470636448193,
+    "attack_precision": 0.994589043801098,
+    "attack_recall": 0.8111015675327464,
+    "attack_f1": 0.8935226526786401,
+    "false_positive_rate": 0.0012045438559471055
+  },
+  "confusion_matrix": {
+    "true_benign": 340797,
+    "false_positive": 411,
+    "false_negative": 17594,
+    "true_attack": 75546
+  },
+  "limitation": "Feature groups are isolated across splits, but the same capture files contribute to all splits. This does not establish generalization to an independent capture day or live network."
+}
