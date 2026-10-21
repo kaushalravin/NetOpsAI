@@ -1,0 +1,40 @@
+{
+  "model_version": "v3_grouped",
+  "dataset": "CICIDS2017 (all 8 CSV files)",
+  "split_method": "Group-aware split using hashes of normalized feature vectors",
+  "train_rows": 1976341,
+  "validation_rows": 420054,
+  "test_rows": 434348,
+  "confusion_matrix": {
+    "true_benign": 340797,
+    "false_positive": 411,
+    "false_negative": 17594,
+    "true_attack": 75546
+  },
+  "accuracy": 0.9585470636448193,
+  "benign": {
+    "precision": 0.9509083654444448,
+    "recall": 0.9987954561440529,
+    "f1": 0.9742638282787711,
+    "support": 341208
+  },
+  "attack": {
+    "precision": 0.994589043801098,
+    "recall": 0.8111015675327464,
+    "f1": 0.8935226526786401,
+    "support": 93140
+  },
+  "macro_avg": {
+    "precision": 0.9727487046227714,
+    "recall": 0.9049485118383996,
+    "f1": 0.9338932404787056
+  },
+  "weighted_avg": {
+    "precision": 0.9602750907019312,
+    "recall": 0.9585470636448193,
+    "f1": 0.9569499852418601
+  },
+  "false_positive_rate": 0.0012045438559471055,
+  "inference_threshold": 0.25,
+  "limitation": "Feature groups are isolated across splits, but the same capture files contribute to all splits. This does not establish generalization to an independent capture day or live network."
+}

@@ -1,0 +1,15 @@
+{
+  "total_scenarios": 6,
+  "severity_match_count": 6,
+  "severity_match_rate": 1.0,
+  "avg_tool_calls_per_diagnosis": 2.6666666666666665,
+  "avg_latency_ms": 0.0455500363993148,
+  "evaluation_note": "Offline simulation with predefined mock tool outputs. Latency measures Python logic only (no network I/O, no LLM API calls). Severity match uses predefined expected outcomes as ground truth. Results cannot be generalized without live-network testing.",
+  "severity_breakdown": {
+    "LOW": 1,
+    "MEDIUM": 3,
+    "HIGH": 2,
+    "CRITICAL": 0,
+    "UNKNOWN": 0
+  }
+}

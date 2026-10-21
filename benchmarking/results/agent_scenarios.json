@@ -1,0 +1,218 @@
+[
+  {
+    "scenario_id": "S1",
+    "scenario_name": "Healthy reachable host",
+    "input_query": "diagnose connectivity to 10.0.0.1",
+    "flow_id": null,
+    "has_flow_doc": false,
+    "tools_called": [
+      "ping_host"
+    ],
+    "tool_call_count": 1,
+    "execution_steps": [
+      "Step 1: ping_host"
+    ],
+    "evidence": [
+      "ICMP ping to 10.0.0.1: 0.0% loss, 12.4 ms avg RTT."
+    ],
+    "findings": [
+      "Host 10.0.0.1 reachable with normal latency."
+    ],
+    "severity": "LOW",
+    "confidence": 0.9,
+    "summary": "Target reachable with acceptable latency. No issues detected.",
+    "recommendations": [
+      "Continue standard monitoring."
+    ],
+    "ids_prediction": "UNAVAILABLE",
+    "expected_severity": "LOW",
+    "severity_match": true,
+    "latency_ms": 0.06
+  },
+  {
+    "scenario_id": "S2",
+    "scenario_name": "Completely unreachable host",
+    "input_query": "diagnose host 192.168.1.99",
+    "flow_id": null,
+    "has_flow_doc": false,
+    "tools_called": [
+      "ping_host",
+      "traceroute_host",
+      "inspect_routing_table"
+    ],
+    "tool_call_count": 3,
+    "execution_steps": [
+      "Step 1: ping_host",
+      "Step 2: traceroute_host",
+      "Step 3: inspect_routing_table"
+    ],
+    "evidence": [
+      "ICMP ping to 192.168.1.99 failed: Request timed out",
+      "Traceroute: 0 hops traced toward None."
+    ],
+    "findings": [
+      "Destination 192.168.1.99 not responding to ping.",
+      "Route traced (0 hops)."
+    ],
+    "severity": "HIGH",
+    "confidence": 0.8,
+    "summary": "Host 192.168.1.99 not responding to ICMP.",
+    "recommendations": [
+      "Verify routing and gateway reachability."
+    ],
+    "ids_prediction": "UNAVAILABLE",
+    "expected_severity": "HIGH",
+    "severity_match": true,
+    "latency_ms": 0.04
+  },
+  {
+    "scenario_id": "S3",
+    "scenario_name": "ICMP-filtered host with open TCP port",
+    "input_query": "diagnose 10.10.0.5 port 443",
+    "flow_id": null,
+    "has_flow_doc": false,
+    "tools_called": [
+      "ping_host",
+      "traceroute_host",
+      "check_port_connectivity",
+      "inspect_routing_table"
+    ],
+    "tool_call_count": 4,
+    "execution_steps": [
+      "Step 1: ping_host",
+      "Step 2: traceroute_host",
+      "Step 3: check_port_connectivity",
+      "Step 4: inspect_routing_table"
+    ],
+    "evidence": [
+      "ICMP ping to 10.10.0.5 failed: ICMP echo filtered",
+      "Traceroute: 0 hops traced toward None.",
+      "Port 443 on 10.10.0.5 open (connect time: 8.2 ms)."
+    ],
+    "findings": [
+      "Destination 10.10.0.5 not responding to ping.",
+      "Route traced (0 hops).",
+      "Port 443 is responding."
+    ],
+    "severity": "MEDIUM",
+    "confidence": 0.85,
+    "summary": "ICMP blocked by firewall; TCP port 443 is open.",
+    "recommendations": [
+      "Confirm ICMP policy on upstream firewall."
+    ],
+    "ids_prediction": "UNAVAILABLE",
+    "expected_severity": "MEDIUM",
+    "severity_match": true,
+    "latency_ms": 0.04
+  },
+  {
+    "scenario_id": "S4",
+    "scenario_name": "High-latency path",
+    "input_query": "check latency to 8.8.8.8",
+    "flow_id": null,
+    "has_flow_doc": false,
+    "tools_called": [
+      "ping_host",
+      "traceroute_host"
+    ],
+    "tool_call_count": 2,
+    "execution_steps": [
+      "Step 1: ping_host",
+      "Step 2: traceroute_host"
+    ],
+    "evidence": [
+      "ICMP ping to 8.8.8.8: 0.0% loss, 185.3 ms avg RTT.",
+      "Traceroute: 12 hops traced toward 8.8.8.8."
+    ],
+    "findings": [
+      "Degraded connectivity to 8.8.8.8.",
+      "Route traced (12 hops)."
+    ],
+    "severity": "MEDIUM",
+    "confidence": 0.8,
+    "summary": "Elevated latency: 185.3 ms avg RTT.",
+    "recommendations": [
+      "Investigate congestion or excessive hop count."
+    ],
+    "ids_prediction": "UNAVAILABLE",
+    "expected_severity": "MEDIUM",
+    "severity_match": true,
+    "latency_ms": 0.07
+  },
+  {
+    "scenario_id": "S5",
+    "scenario_name": "DNS resolution failure",
+    "input_query": "dns resolution failing for badhost.internal",
+    "flow_id": null,
+    "has_flow_doc": false,
+    "tools_called": [
+      "ping_host",
+      "traceroute_host",
+      "dns_lookup",
+      "inspect_routing_table"
+    ],
+    "tool_call_count": 4,
+    "execution_steps": [
+      "Step 1: ping_host",
+      "Step 2: traceroute_host",
+      "Step 3: dns_lookup",
+      "Step 4: inspect_routing_table"
+    ],
+    "evidence": [
+      "ICMP ping to badhost.internal failed: Name resolution failed",
+      "Traceroute: 0 hops traced toward None.",
+      "DNS lookup for badhost.internal failed: NXDOMAIN \u2014 hostname not found in DNS"
+    ],
+    "findings": [
+      "Destination badhost.internal not responding to ping.",
+      "Route traced (0 hops).",
+      "DNS failure for badhost.internal."
+    ],
+    "severity": "HIGH",
+    "confidence": 0.8,
+    "summary": "Host badhost.internal not responding to ICMP.",
+    "recommendations": [
+      "Verify routing and gateway reachability."
+    ],
+    "ids_prediction": "UNAVAILABLE",
+    "expected_severity": "HIGH",
+    "severity_match": true,
+    "latency_ms": 0.03
+  },
+  {
+    "scenario_id": "S6",
+    "scenario_name": "IDS-flagged flow with reachable host",
+    "input_query": "investigate flagged flow",
+    "flow_id": "mock-flow-001",
+    "has_flow_doc": true,
+    "tools_called": [
+      "ping_host",
+      "check_port_connectivity"
+    ],
+    "tool_call_count": 2,
+    "execution_steps": [
+      "Step 1: ping_host",
+      "Step 2: check_port_connectivity"
+    ],
+    "evidence": [
+      "ML IDS: ATTACK; attack probability=0.89; model=v3_grouped.",
+      "ICMP ping to 203.0.113.45: 0.0% loss, 22.1 ms avg RTT.",
+      "Port 4444 on 203.0.113.45 open (connect time: 21.8 ms)."
+    ],
+    "findings": [
+      "Host 203.0.113.45 reachable with normal latency.",
+      "Port 4444 is responding."
+    ],
+    "severity": "MEDIUM",
+    "confidence": 0.65,
+    "summary": "ML IDS flagged this flow as suspicious. Pending manual validation.",
+    "recommendations": [
+      "Review flow endpoints and packet statistics.",
+      "Check related flows from same source before escalating."
+    ],
+    "ids_prediction": "ATTACK",
+    "expected_severity": "MEDIUM",
+    "severity_match": true,
+    "latency_ms": 0.03
+  }
+]

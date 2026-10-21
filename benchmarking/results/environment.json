@@ -1,0 +1,25 @@
+{
+  "benchmark": "feature_extraction_latency",
+  "tool": "Python time.perf_counter",
+  "n_trials_per_size": 200,
+  "random_seed": 42,
+  "packet_sizes_tested": [
+    10,
+    25,
+    50,
+    100,
+    200,
+    500,
+    1000,
+    2000
+  ],
+  "note": "Synthetic flows with uniform-random timestamps and lengths. Measures extract_features() only; excludes I/O, network, MongoDB.",
+  "historical_baseline_from_paper": {
+    "capture_rate_pkt_s": 2800,
+    "packets_captured": 90564,
+    "flows_persisted": 14935,
+    "monitoring_duration_s": 32.2,
+    "extraction_range_us": "9.4\u2013355",
+    "extraction_packet_range": "10\u20132000"
+  }
+}
