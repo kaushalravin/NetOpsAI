@@ -21,9 +21,12 @@ import json
 import shutil
 from pathlib import Path
 
+# pyrefly: ignore[missing-import]
 import matplotlib
 matplotlib.use("Agg")
+# pyrefly: ignore[missing-import]
 import matplotlib.pyplot as plt
+# pyrefly: ignore[missing-import]
 import matplotlib.ticker as ticker
 import numpy as np
 import pandas as pd
